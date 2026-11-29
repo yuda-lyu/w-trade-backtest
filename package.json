@@ -1,10 +1,10 @@
 {
   "name": "w-trade-backtest",
-  "version": "1.1.59",
+  "version": "1.1.60",
   "main": "dist/w-trade-backtest.umd.js",
   "dependencies": {
-    "w-data-tdprovide": "^1.0.63",
-    "wsemi": "^1.9.84"
+    "w-data-tdprovide": "^1.0.64",
+    "wsemi": "^1.9.85"
   },
   "devDependencies": {
     "w-package-tools": "^1.1.32"
