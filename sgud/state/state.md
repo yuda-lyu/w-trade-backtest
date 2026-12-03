@@ -2,7 +2,16 @@
 
 本檔記當前已開發功能之最新狀態:各功能做到哪裡、對應之規則帳本條目與測試檔、已知缺口與待辦、最近一次驗證或發布之版本.規則帳本(`sgud/rule/rulebook.md`)為藍圖,本檔為現況,兩者比對即知尚未做到者.只記現況,不寫過程(過程寫入 `sgud/exp/experience.md`).
 
-- 最近一次驗證:以 1.1.42 為底之擴充(Gitea #181:每根時長與時間口徑 R-BT;追加:`settings` 數值欄收數字字串並轉型 R-NUM 與 `buildBaseUnitNotional` 回傳 `unit` R-BU-06),全套 157 通過(基準 93 + R-BT 新增 39 + R-NUM 與 R-BU-06 新增 25;wsemi 1.9.66),對拍工具 0 處不同(150 案、21000 項,含「待測版給數字字串 vs 基準版給數字」),未發布(發布由維運端執行).前一次:以 1.1.39 為底之擴充(Gitea #171),全套 93 通過.
+- 最近一次驗證:以 1.1.69 為底之 R-DATE 一案(wsemi 1.9.97),全套 170 通過(基準 157 + 新增 13),對拍工具對改前 src 0 處不同(150 案、21000 項),`dist` 已重建、發布包於乾淨目錄驗匯出 16 個,未發布.前一次(版本序列較早):以 1.1.42 為底之擴充(Gitea #181:每根時長與時間口徑 R-BT;追加:`settings` 數值欄收數字字串並轉型 R-NUM 與 `buildBaseUnitNotional` 回傳 `unit` R-BU-06),全套 157 通過(基準 93 + R-BT 新增 39 + R-NUM 與 R-BU-06 新增 25;wsemi 1.9.66),對拍工具 0 處不同(150 案、21000 項,含「待測版給數字字串 vs 基準版給數字」),未發布(發布由維運端執行).前一次:以 1.1.39 為底之擴充(Gitea #171),全套 93 通過.
+
+## 日期處理(R-DATE)
+
+| 功能 | 規則 | 現況 | 測試 | 已知缺口與待辦 |
+|---|---|---|---|---|
+| `'open'` 持倉天數以 wsemi `getTimeBetween` 計 | R-DATE-01 | 已做;日光節約起始日少算 1 日之缺陷隨之修正 | `unit-calcOrdersRatio.test.mjs`、`unit-parseBarTime.test.mjs` | 逐日建序列,持倉很長時較改前慢(實測 2000 單:持倉 0~29 日 94 ms 對 140 ms;0~399 日 390 ms 對 141 ms);wsemi 無公開之日差函數 |
+| `nowTpeStr`、`nowTpeStrp` 用 wsemi `genClockTZ` | R-DATE-02 | 已做 | `unit-ott.test.mjs` | `ott()` 本身與 `timeTest`(`ott().format()`)仍受主機時區之空窗影響(下一列) |
+| **發現(未改,dayjs 瞬時差站點)** | — | 台北時區上列 19 個起算日:`calcBtDays`(`'open'`、`'span'`)與 `'span'` 之持倉天數差 1 日(例:`'span'` 之日線 1974-03-31 → 04-01 為 2、`'open'` 之 `btDays` 1974-04-01 → 04-02 為 0);`closeAndSummaryOrders` 之區間檢查拒絕跨越日光節約起始之合法區間(1974-03-31 → 04-02 毫秒差少 1 小時) | — | wsemi 無瞬時差函數;是否修正待裁示 |
+| **發現(未改,`ott` 之 dayjs timezone 外掛)** | — | 主機時區之空窗或整日跳過時,`ott(字串).format()` 之時刻偏移(Pacific/Apia 之 2011-12-30 連日期偏移);帶時差之字串解讀怪異(`…T20:00:00+08:00` 得台北 12:00,`…+00:00`、`Z` 視為台北牆鐘時刻) | — | `ott.mjs` 與他套件之複本相同,收斂時由擁有者處理(見回饋) |
 
 ## 每根時長與時間口徑(R-BT)
 
@@ -43,4 +52,4 @@
 
 - `runStrategies` 之合併本金為各策略 `uIni` 之和(現行);預設 `uIni` 不改;`calcOrders` 不加 `unit` 選項;訂單不另帶數量欄(可由 `calcBaseUnitQuantity(priceStart, rule, { buffer, units })` 重現);快速評估之精簡訂單無 `rProfitOrLoss`(現行);摘要之百分比字串只到 0.01%(現行);`rProfitOrLoss` 於給與不給選項時差 ≤ 1e-12(相對).
 - 「回測與線上同一實作」(下單端深層取用 `src/calcBaseUnitQuantity.mjs`,其匯入限於 `wsemi/src/*` 與同層檔案)待下單端套件之案再定.
-- `dist/`、`docs/` 未重建(發布流程產生).
+- `dist/` 於 R-DATE 一案重建;`docs/` 未重建(發布流程產生).

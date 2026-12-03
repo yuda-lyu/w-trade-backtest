@@ -1,5 +1,6 @@
 import iseint from 'wsemi/src/iseint.mjs'
 import cint from 'wsemi/src/cint.mjs'
+import getTimeBetween from 'wsemi/src/getTimeBetween.mjs'
 
 
 //intervalSec之上限(365日)與種類描述(錯誤訊息用)
@@ -109,5 +110,38 @@ let calcDayHoldSpan = (ott, timeStart, timeEnd) => {
 }
 
 
-export { parseBarTime, calcBtDays, calcDayHoldSpan }
+/**
+ * 計算timeBasis為'open'時之持倉天數(內部用, 不入聚合入口與文件)
+ *
+ * 起訖日為ott所給時間物件之日字串('YYYY-MM-DD')，持倉天數為起日至訖日之日數(頭尾皆含，以wsemi getTimeBetween取日序列，起訖同日為1)
+ * 日數以日曆欄位計，不受時區之日光節約影響(以dayjs之diff計時，起日為午夜不存在之日者少算1日，如Asia/Taipei之1974-04-01)
+ * 訖日早於起日時回傳負向之日差+1(日差-1為0)；任一時刻取不到有效日字串時回傳NaN
+ *
+ * @function
+ * @param {Function} ott 輸入時區時間函數
+ * @param {String} timeStart 輸入進場棒之開盤時刻字串
+ * @param {String} timeEnd 輸入出場棒之開盤時刻字串
+ * @returns {Number} 回傳持倉天數，任一時刻無效時回傳NaN
+ * @example
+ *
+ * console.log(calcDayHoldOpen(ott, '2020-01-01T20:00:00', '2020-01-03T04:00:00'))
+ * // => 3
+ *
+ */
+let calcDayHoldOpen = (ott, timeStart, timeEnd) => {
+    let ds = ott(timeStart).format('YYYY-MM-DD')
+    let de = ott(timeEnd).format('YYYY-MM-DD')
+
+    //getTimeBetween於起大於訖或任一無效時回傳[], 訖日早於起日時反向取序列
+    let reversed = ds > de
+    let days = reversed ? getTimeBetween(de, ds, 'days') : getTimeBetween(ds, de, 'days')
+    if (days.length === 0) {
+        return NaN
+    }
+
+    return reversed ? 2 - days.length : days.length
+}
+
+
+export { parseBarTime, calcBtDays, calcDayHoldSpan, calcDayHoldOpen }
 export default parseBarTime

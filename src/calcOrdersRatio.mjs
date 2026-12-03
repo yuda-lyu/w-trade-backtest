@@ -1,12 +1,12 @@
 import map from 'lodash-es/map.js'
 import isestr from 'wsemi/src/isestr.mjs'
-import { parseBarTime, calcDayHoldSpan } from './barTime.mjs'
+import { parseBarTime, calcDayHoldSpan, calcDayHoldOpen } from './barTime.mjs'
 
 
 /**
  * 計算各已平倉訂單之持倉天數與等效日盈虧比例
  *
- * dayHold以timeStart與timeEnd之日期差+1計算，rProfitOrLossDay為(1+rProfitOrLoss)^(1/dayHold)-1
+ * dayHold以timeStart與timeEnd之日期差+1計算(起訖日取ott所給時間物件之日期，日期差以日曆欄位計、不受時區之日光節約影響；訖日早於起日時為負向之差+1，任一時刻無效時dayHold為NaN，rProfitOrLossDay於1+rProfitOrLoss不小於0時亦為NaN、小於0時仍為0)，rProfitOrLossDay為(1+rProfitOrLoss)^(1/dayHold)-1
  * opt.timeBasis為'span'(須同時給opt.intervalSec)時dayHold改為進場棒收盤至出場棒收盤之時長(以日計、無條件進位、至少1日；為經過之時長而非根數，日線無缺根時持k根即k日，有缺根時為經過之日數)；未給或'open'時不變，只給opt.intervalSec亦不變
  * opt.intervalSec非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis非'open'或'span'、或為'span'而未給opt.intervalSec時throw，且先於改寫任何訂單
  * modeResult非有效字串(未平倉)之訂單不計算
@@ -61,22 +61,9 @@ let calcOrdersRatio = (ott, orders, opt = {}) => {
             return o
         }
 
-        //dayHold, 持倉天數; timeBasis為'span'時為進場棒收盤至出場棒收盤之時長(日, 無條件進位, 至少1日)
-        let dayHold
-        if (bt.timeBasis === 'span') {
-            dayHold = calcDayHoldSpan(ott, o.timeStart, o.timeEnd)
-        }
-        else {
-            let ts = ott(o.timeStart)
-            let te = ott(o.timeEnd)
-            let ds = ts.format('YYYY-MM-DD')
-            let de = te.format('YYYY-MM-DD')
-            let tcs = ott(ds, 'YYYY-MM-DD')
-            let tce = ott(de, 'YYYY-MM-DD')
-            dayHold = tce.diff(tcs, 'day') + 1
-        }
-        o.dayHold = dayHold
-        // console.log('ds', ds, 'de', de, dayHold)
+        //dayHold, 持倉天數; timeBasis為'span'時為進場棒收盤至出場棒收盤之時長(日, 無條件進位, 至少1日), 否則為起日至訖日之日數(頭尾皆含)
+        let calcDayHold = bt.timeBasis === 'span' ? calcDayHoldSpan : calcDayHoldOpen
+        o.dayHold = calcDayHold(ott, o.timeStart, o.timeEnd)
 
         //rProfitOrLossDay, 等效日盈虧比例(none)
         let rProfitOrLossDay = 0

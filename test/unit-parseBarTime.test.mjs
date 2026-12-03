@@ -1,5 +1,5 @@
 import assert from 'assert'
-import { parseBarTime, calcBtDays, calcDayHoldSpan } from '../src/barTime.mjs'
+import { parseBarTime, calcBtDays, calcDayHoldSpan, calcDayHoldOpen } from '../src/barTime.mjs'
 import ott from '../src/ott.mjs'
 
 
@@ -82,7 +82,7 @@ describe('parseBarTime', function() {
 })
 
 
-describe('calcDayHoldSpan, calcBtDays', function() {
+describe('calcDayHoldSpan, calcDayHoldOpen, calcBtDays', function() {
 
     it('calcDayHoldSpan: 進場棒收盤至出場棒收盤之時長(日), 無條件進位, 至少1日', function() {
         //R-BT-03: 為經過之時長而非根數(日線無缺根時持k根即k日, 有缺根時為經過之日數); 日內以經過時長計, 與午夜位置無關
@@ -108,6 +108,41 @@ describe('calcDayHoldSpan, calcBtDays', function() {
         ]
         for (let [ts, te, d] of cs) {
             assert.strictEqual(calcDayHoldSpan(ott, ts, te), d, `${ts} -> ${te}`)
+        }
+    })
+
+    it('calcDayHoldOpen: 起日至訖日之日數(頭尾皆含), 日字串取自ott; 年份0000~9999以日曆欄位計, 超出或無效回NaN', function() {
+        //R-DATE-01; ottRaw直接以輸入字串為日字串, 隔離ott之解析, 只測日數之計算
+        let ottRaw = (t) => ({ format: () => t })
+        let cs = [
+            ['2020-03-05', '2020-03-05', 1], //同日
+            ['2020-01-31', '2020-02-01', 2], //跨月
+            ['2019-12-31', '2020-01-01', 2], //跨年
+            ['2020-02-28', '2020-03-01', 3], //閏年
+            ['2021-02-28', '2021-03-01', 2], //平年
+            ['2100-02-28', '2100-03-01', 2], //世紀非閏年
+            ['2000-02-28', '2000-03-01', 3], //400年閏年
+            ['0000-02-28', '0000-03-01', 3], //年0000為閏年
+            ['0099-12-31', '0100-01-01', 2], //年份0~99不對映為1900~1999
+            ['9999-12-31', '9999-12-31', 1], //年份上界
+            ['2000-01-01', '2030-01-01', 10959], //長區間
+            ['2020-01-02', '2020-01-01', 0], //訖日早於起日
+            ['2020-03-02', '2020-02-27', -3],
+        ]
+        for (let [ds, de, d] of cs) {
+            assert.strictEqual(calcDayHoldOpen(ottRaw, ds, de), d, `${ds} -> ${de}`)
+        }
+        let bad = [
+            ['Invalid Date', '2020-01-01'],
+            ['2020-01-01', 'Invalid Date'],
+            ['Invalid Date', 'Invalid Date'],
+            ['2021-02-29', '2021-03-01'], //不存在之日
+            ['2021-02-29', '2021-02-29'], //同一不存在之日(起訖字串相同亦不得計為1日)
+            ['10000-01-01', '10000-01-02'], //年份超出0000~9999
+            ['2020-1-1', '2020-01-02'], //非YYYY-MM-DD之寫法
+        ]
+        for (let [ds, de] of bad) {
+            assert.ok(Number.isNaN(calcDayHoldOpen(ottRaw, ds, de)), `${ds} -> ${de}`)
         }
     })
 
