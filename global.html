@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#buildBaseUnitNotional">buildBaseUnitNotional</a></li><li><a href="global.html#buildKLinesTpSl">buildKLinesTpSl</a></li><li><a href="global.html#buildStrategyFastSession">buildStrategyFastSession</a></li><li><a href="global.html#calcBaseUnitQuantity">calcBaseUnitQuantity</a></li><li><a href="global.html#calcBtDays">calcBtDays</a></li><li><a href="global.html#calcDayHoldSpan">calcDayHoldSpan</a></li><li><a href="global.html#calcOrders">calcOrders</a></li><li><a href="global.html#calcOrdersRatio">calcOrdersRatio</a></li><li><a href="global.html#calcOrdersSummary">calcOrdersSummary</a></li><li><a href="global.html#calcOrdersSummarySimple">calcOrdersSummarySimple</a></li><li><a href="global.html#calcSummary">calcSummary</a></li><li><a href="global.html#closeAndSummaryOrders">closeAndSummaryOrders</a></li><li><a href="global.html#genKLinesTpSl">genKLinesTpSl</a></li><li><a href="global.html#genReport">genReport</a></li><li><a href="global.html#genReportCore">genReportCore</a></li><li><a href="global.html#loadKLinesTpSl">loadKLinesTpSl</a></li><li><a href="global.html#parseBarTime">parseBarTime</a></li><li><a href="global.html#parseNum">parseNum</a></li><li><a href="global.html#parseSettingsNum">parseSettingsNum</a></li><li><a href="global.html#runStrategies">runStrategies</a></li><li><a href="global.html#runStrategiesAndBacktest">runStrategiesAndBacktest</a></li><li><a href="global.html#runStrategy">runStrategy</a></li><li><a href="global.html#settleOrderPnl">settleOrderPnl</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#buildBaseUnitNotional">buildBaseUnitNotional</a></li><li><a href="global.html#buildKLinesTpSl">buildKLinesTpSl</a></li><li><a href="global.html#buildStrategyFastSession">buildStrategyFastSession</a></li><li><a href="global.html#calcBaseUnitQuantity">calcBaseUnitQuantity</a></li><li><a href="global.html#calcBtDays">calcBtDays</a></li><li><a href="global.html#calcDayHoldOpen">calcDayHoldOpen</a></li><li><a href="global.html#calcDayHoldSpan">calcDayHoldSpan</a></li><li><a href="global.html#calcOrders">calcOrders</a></li><li><a href="global.html#calcOrdersRatio">calcOrdersRatio</a></li><li><a href="global.html#calcOrdersSummary">calcOrdersSummary</a></li><li><a href="global.html#calcOrdersSummarySimple">calcOrdersSummarySimple</a></li><li><a href="global.html#calcSummary">calcSummary</a></li><li><a href="global.html#closeAndSummaryOrders">closeAndSummaryOrders</a></li><li><a href="global.html#genKLinesTpSl">genKLinesTpSl</a></li><li><a href="global.html#genReport">genReport</a></li><li><a href="global.html#genReportCore">genReportCore</a></li><li><a href="global.html#loadKLinesTpSl">loadKLinesTpSl</a></li><li><a href="global.html#parseBarTime">parseBarTime</a></li><li><a href="global.html#parseNum">parseNum</a></li><li><a href="global.html#parseSettingsNum">parseSettingsNum</a></li><li><a href="global.html#runStrategies">runStrategies</a></li><li><a href="global.html#runStrategiesAndBacktest">runStrategiesAndBacktest</a></li><li><a href="global.html#runStrategy">runStrategy</a></li><li><a href="global.html#settleOrderPnl">settleOrderPnl</a></li></ul>
     
 </nav>
 
@@ -1731,7 +1731,7 @@ console.log(calcBaseUnitQuantity('2001', { stepSize: '0.001', minQty: '0.001', m
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="barTime.mjs.html">barTime.mjs</a>, <a href="barTime.mjs.html#line82">line 82</a>
+        <a href="barTime.mjs.html">barTime.mjs</a>, <a href="barTime.mjs.html#line83">line 83</a>
     </li></ul></dd>
     
 
@@ -1951,6 +1951,221 @@ console.log(calcBaseUnitQuantity('2001', { stepSize: '0.001', minQty: '0.001', m
 
     
 
+    <h4 class="name" id="calcDayHoldOpen"><span class="type-signature"></span>calcDayHoldOpen<span class="signature">(ott, timeStart, timeEnd)</span><span class="type-signature"> &rarr; {Number}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>計算timeBasis為'open'時之持倉天數(內部用, 不入聚合入口與文件)</p>
+<p>起訖日為ott所給時間物件之日字串('YYYY-MM-DD')，持倉天數為起日至訖日之日數(頭尾皆含，以wsemi getTimeBetween取日序列，起訖同日為1)
+日數以日曆欄位計，不受時區之日光節約影響(以dayjs之diff計時，起日為午夜不存在之日者少算1日，如Asia/Taipei之1974-04-01)
+訖日早於起日時回傳負向之日差+1(日差-1為0)；任一時刻取不到有效日字串時回傳NaN</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="barTime.mjs.html">barTime.mjs</a>, <a href="barTime.mjs.html#line131">line 131</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-examples">Example</h5>
+    
+    <pre class="prettyprint"><code>console.log(calcDayHoldOpen(ott, '2020-01-01T20:00:00', '2020-01-03T04:00:00'))
+// => 3</code></pre>
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>ott</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">function</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入時區時間函數</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>timeStart</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">String</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入進場棒之開盤時刻字串</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>timeEnd</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">String</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入出場棒之開盤時刻字串</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳持倉天數，任一時刻無效時回傳NaN</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Number</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
+
+        
+            
+
+    
+
     <h4 class="name" id="calcDayHoldSpan"><span class="type-signature"></span>calcDayHoldSpan<span class="signature">(ott, timeStart, timeEnd)</span><span class="type-signature"> &rarr; {Number}</span></h4>
 
     
@@ -1969,7 +2184,7 @@ console.log(calcBaseUnitQuantity('2001', { stepSize: '0.001', minQty: '0.001', m
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="barTime.mjs.html">barTime.mjs</a>, <a href="barTime.mjs.html#line107">line 107</a>
+        <a href="barTime.mjs.html">barTime.mjs</a>, <a href="barTime.mjs.html#line108">line 108</a>
     </li></ul></dd>
     
 
@@ -2547,7 +2762,7 @@ calcOrders(arrOhlc, orders, { uIni: 1000 })
     
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>計算各已平倉訂單之持倉天數與等效日盈虧比例</p>
-<p>dayHold以timeStart與timeEnd之日期差+1計算，rProfitOrLossDay為(1+rProfitOrLoss)^(1/dayHold)-1
+<p>dayHold以timeStart與timeEnd之日期差+1計算(起訖日取ott所給時間物件之日期，日期差以日曆欄位計、不受時區之日光節約影響；訖日早於起日時為負向之差+1，任一時刻無效時dayHold為NaN，rProfitOrLossDay於1+rProfitOrLoss不小於0時亦為NaN、小於0時仍為0)，rProfitOrLossDay為(1+rProfitOrLoss)^(1/dayHold)-1
 opt.timeBasis為'span'(須同時給opt.intervalSec)時dayHold改為進場棒收盤至出場棒收盤之時長(以日計、無條件進位、至少1日；為經過之時長而非根數，日線無缺根時持k根即k日，有缺根時為經過之日數)；未給或'open'時不變，只給opt.intervalSec亦不變
 opt.intervalSec非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis非'open'或'span'、或為'span'而未給opt.intervalSec時throw，且先於改寫任何訂單
 modeResult非有效字串(未平倉)之訂單不計算</p>
@@ -6701,7 +6916,7 @@ obj為undefined或null視為未給兩選項</p></li></ul></dd>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="barTime.mjs.html">barTime.mjs</a>, <a href="barTime.mjs.html#line30">line 30</a>
+        <a href="barTime.mjs.html">barTime.mjs</a>, <a href="barTime.mjs.html#line31">line 31</a>
     </li></ul></dd>
     
 
@@ -9327,7 +9542,7 @@ console.log(r.summary.numTrade, r.summary.rWin, r.summary.uEquityFinal)
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Thu Dec 03 2026 15:20:35 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Fri Dec 04 2026 02:46:33 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>

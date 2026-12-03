@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#buildBaseUnitNotional">buildBaseUnitNotional</a></li><li><a href="global.html#buildKLinesTpSl">buildKLinesTpSl</a></li><li><a href="global.html#buildStrategyFastSession">buildStrategyFastSession</a></li><li><a href="global.html#calcBaseUnitQuantity">calcBaseUnitQuantity</a></li><li><a href="global.html#calcBtDays">calcBtDays</a></li><li><a href="global.html#calcDayHoldSpan">calcDayHoldSpan</a></li><li><a href="global.html#calcOrders">calcOrders</a></li><li><a href="global.html#calcOrdersRatio">calcOrdersRatio</a></li><li><a href="global.html#calcOrdersSummary">calcOrdersSummary</a></li><li><a href="global.html#calcOrdersSummarySimple">calcOrdersSummarySimple</a></li><li><a href="global.html#calcSummary">calcSummary</a></li><li><a href="global.html#closeAndSummaryOrders">closeAndSummaryOrders</a></li><li><a href="global.html#genKLinesTpSl">genKLinesTpSl</a></li><li><a href="global.html#genReport">genReport</a></li><li><a href="global.html#genReportCore">genReportCore</a></li><li><a href="global.html#loadKLinesTpSl">loadKLinesTpSl</a></li><li><a href="global.html#parseBarTime">parseBarTime</a></li><li><a href="global.html#parseNum">parseNum</a></li><li><a href="global.html#parseSettingsNum">parseSettingsNum</a></li><li><a href="global.html#runStrategies">runStrategies</a></li><li><a href="global.html#runStrategiesAndBacktest">runStrategiesAndBacktest</a></li><li><a href="global.html#runStrategy">runStrategy</a></li><li><a href="global.html#settleOrderPnl">settleOrderPnl</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#buildBaseUnitNotional">buildBaseUnitNotional</a></li><li><a href="global.html#buildKLinesTpSl">buildKLinesTpSl</a></li><li><a href="global.html#buildStrategyFastSession">buildStrategyFastSession</a></li><li><a href="global.html#calcBaseUnitQuantity">calcBaseUnitQuantity</a></li><li><a href="global.html#calcBtDays">calcBtDays</a></li><li><a href="global.html#calcDayHoldOpen">calcDayHoldOpen</a></li><li><a href="global.html#calcDayHoldSpan">calcDayHoldSpan</a></li><li><a href="global.html#calcOrders">calcOrders</a></li><li><a href="global.html#calcOrdersRatio">calcOrdersRatio</a></li><li><a href="global.html#calcOrdersSummary">calcOrdersSummary</a></li><li><a href="global.html#calcOrdersSummarySimple">calcOrdersSummarySimple</a></li><li><a href="global.html#calcSummary">calcSummary</a></li><li><a href="global.html#closeAndSummaryOrders">closeAndSummaryOrders</a></li><li><a href="global.html#genKLinesTpSl">genKLinesTpSl</a></li><li><a href="global.html#genReport">genReport</a></li><li><a href="global.html#genReportCore">genReportCore</a></li><li><a href="global.html#loadKLinesTpSl">loadKLinesTpSl</a></li><li><a href="global.html#parseBarTime">parseBarTime</a></li><li><a href="global.html#parseNum">parseNum</a></li><li><a href="global.html#parseSettingsNum">parseSettingsNum</a></li><li><a href="global.html#runStrategies">runStrategies</a></li><li><a href="global.html#runStrategiesAndBacktest">runStrategiesAndBacktest</a></li><li><a href="global.html#runStrategy">runStrategy</a></li><li><a href="global.html#settleOrderPnl">settleOrderPnl</a></li></ul>
     
 </nav>
 
@@ -47,13 +47,13 @@
         <article>
             <pre class="prettyprint source linenums"><code>import map from 'lodash-es/map.js'
 import isestr from 'wsemi/src/isestr.mjs'
-import { parseBarTime, calcDayHoldSpan } from './barTime.mjs'
+import { parseBarTime, calcDayHoldSpan, calcDayHoldOpen } from './barTime.mjs'
 
 
 /**
  * 計算各已平倉訂單之持倉天數與等效日盈虧比例
  *
- * dayHold以timeStart與timeEnd之日期差+1計算，rProfitOrLossDay為(1+rProfitOrLoss)^(1/dayHold)-1
+ * dayHold以timeStart與timeEnd之日期差+1計算(起訖日取ott所給時間物件之日期，日期差以日曆欄位計、不受時區之日光節約影響；訖日早於起日時為負向之差+1，任一時刻無效時dayHold為NaN，rProfitOrLossDay於1+rProfitOrLoss不小於0時亦為NaN、小於0時仍為0)，rProfitOrLossDay為(1+rProfitOrLoss)^(1/dayHold)-1
  * opt.timeBasis為'span'(須同時給opt.intervalSec)時dayHold改為進場棒收盤至出場棒收盤之時長(以日計、無條件進位、至少1日；為經過之時長而非根數，日線無缺根時持k根即k日，有缺根時為經過之日數)；未給或'open'時不變，只給opt.intervalSec亦不變
  * opt.intervalSec非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis非'open'或'span'、或為'span'而未給opt.intervalSec時throw，且先於改寫任何訂單
  * modeResult非有效字串(未平倉)之訂單不計算
@@ -108,22 +108,9 @@ let calcOrdersRatio = (ott, orders, opt = {}) => {
             return o
         }
 
-        //dayHold, 持倉天數; timeBasis為'span'時為進場棒收盤至出場棒收盤之時長(日, 無條件進位, 至少1日)
-        let dayHold
-        if (bt.timeBasis === 'span') {
-            dayHold = calcDayHoldSpan(ott, o.timeStart, o.timeEnd)
-        }
-        else {
-            let ts = ott(o.timeStart)
-            let te = ott(o.timeEnd)
-            let ds = ts.format('YYYY-MM-DD')
-            let de = te.format('YYYY-MM-DD')
-            let tcs = ott(ds, 'YYYY-MM-DD')
-            let tce = ott(de, 'YYYY-MM-DD')
-            dayHold = tce.diff(tcs, 'day') + 1
-        }
-        o.dayHold = dayHold
-        // console.log('ds', ds, 'de', de, dayHold)
+        //dayHold, 持倉天數; timeBasis為'span'時為進場棒收盤至出場棒收盤之時長(日, 無條件進位, 至少1日), 否則為起日至訖日之日數(頭尾皆含)
+        let calcDayHold = bt.timeBasis === 'span' ? calcDayHoldSpan : calcDayHoldOpen
+        o.dayHold = calcDayHold(ott, o.timeStart, o.timeEnd)
 
         //rProfitOrLossDay, 等效日盈虧比例(none)
         let rProfitOrLossDay = 0
@@ -158,7 +145,7 @@ export default calcOrdersRatio
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Thu Dec 03 2026 15:20:35 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Fri Dec 04 2026 02:46:33 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>
