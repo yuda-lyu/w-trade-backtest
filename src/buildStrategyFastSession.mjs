@@ -2,6 +2,7 @@ import get from 'lodash-es/get.js'
 import dig from 'wsemi/src/dig.mjs'
 import isearr from 'wsemi/src/isearr.mjs'
 import iseobj from 'wsemi/src/iseobj.mjs'
+import isPlainObj from 'wsemi/src/isPlainObj.mjs'
 import genKLinesTpSl from './genKLinesTpSl.mjs'
 import calcOrdersSummarySimple from './calcOrdersSummarySimple.mjs'
 import settleOrderPnl from './settleOrderPnl.mjs'
@@ -21,14 +22,13 @@ let OPT_PS_UNIT = { keys: ['uIni', 'uTrade', 'rFee'], skipUTrade: true }
  * 建置期一次攤提runStrategy每次呼叫都要重建的不變量: 各因子{time,param}序列轉為K棒對位Float64Array(缺值填NaN)、各(tp,sl)組合之first-touch預算表(genKLinesTpSl，惰性建置+Map快取)
  * 評估期單迴圈逐棒判斷conds觸發並沿calcOrders同式結算(settleOrderPnl)，摘要直接以calcOrdersSummarySimple計算，與官方全鏈(runStrategy→calcOrders→calcOrdersSummary)對應欄位嚴格相等
  * 觸發語義與runStrategy等價: 任一cond序列於該棒缺值(NaN)即整棒跳過(等同僅於全部cond序列皆有值之共同時間點判斷)、'and'組須全真且'or'組至少一真、sym為'>'比大於否則比小於
- * 序列param須為有限數值，缺值以該時間點不存在表示; opt.mode非'long'或'short'、arrOhlc或serieses無效時throw; evaluate之conds非有效陣列(含空陣列, 同runStrategy)或cond.key不在serieses時throw
+ * 序列param須為有限數值，缺值以該時間點不存在表示; opt未給(undefined)視為{}(其後依欄位檢測)，給了而非一般物件(wsemi isPlainObj；含null、陣列、函數、類別實例)時throw(訊息為`invalid opt: must be an object`；1.1.70以前之簽章為buildStrategyFastSession(ott, opt)，舊呼叫之第一參數為函數亦以此訊息throw，不靜默錯位); opt.mode非'long'或'short'、arrOhlc或serieses無效時throw; evaluate之conds非有效陣列(含空陣列, 同runStrategy)或cond.key不在serieses時throw
  * evaluate之settings給unit({rule,buffer,units}，見calcBaseUnitQuantity)時，各單之uTrade改為依基礎單位之名義(units×q0(進場價)×進場價，不使用settings.uTrade)、uFee為rFee×該單uTrade，與runStrategy之settings.unit同義；未給(undefined或null)unit時行為與輸出不變；unit給了而無效(不是物件、rule之stepSize與minQty與minNotional非正數、buffer非非負數、units非正整數，數字字串視同數字)時throw，且先於任何進場；最大持倉名義(uTradeAllMax)是否超過settings.uIni不檢，由呼叫端以摘要自行比較
  * evaluate之settings之數值欄(uIni、uTrade為正數，rFee為非負數)與input之tp、sl(正數)及opt.tpsls之{tp,sl}收數字或數字字串並轉為Number(與runStrategy同一檢測函數，其後只用轉換值，給數字字串與給數字之摘要與訂單逐位相同)；給了(非undefined與null)而無效即throw、不改用預設(訊息如`invalid settings.uIni: must be a positive number`、`invalid tp: must be a positive number`、`invalid opt.tpsls[索引].tp: must be a positive number`，不含輸入值)，且先於任何進場；settings之uIni、uTrade、rFee未給(undefined或null)取預設；未給之tp或sl仍由genKLinesTpSl throw；settings給unit時不使用uTrade，不檢；settings之rTakeProfit與rStopLoss於evaluate不使用(以input.tp與input.sl為準)，不檢
  * evaluate之settings給intervalSec(每根K線之秒數)與timeBasis(時間口徑)時原樣交給calcOrdersSummarySimple，與runStrategy之settings同義：timeBasis為'span'(須同時給intervalSec)時btDays計至末根收盤，btYears與等效年化隨之改變；未給或'open'時行為與輸出不變，只給intervalSec亦不變；不檢查intervalSec與K線之實際間距(不符時'span'之btDays失真)；intervalSec給了而非60之倍數之正整數或大於31536000(數字或整數字串)、timeBasis給了而非'open'或'span'、timeBasis為'span'而未給intervalSec時throw，且先於任何進場
  *
  * Unit Test: {@link https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs Github}
  * @function
- * @param {Function} ott 輸入時區時間函數，傳入時間字串回傳dayjs時間物件(可用src/ott.mjs或自行以dayjs包裝)
  * @param {Object} opt 輸入設定物件
  * @param {Array} opt.arrOhlc 輸入K線陣列，各元素需含time(秒時間字串)、Close、High、Low欄位，且依時間由小至大排序，與runStrategy之funGetSeries(keyOhlc)同一份
  * @param {String} opt.mode 輸入交易方向字串，'long'或'short'
@@ -55,7 +55,7 @@ let OPT_PS_UNIT = { keys: ['uIni', 'uTrade', 'rFee'], skipUTrade: true }
  *     { time: '2020-01-01T20:00:00', param: 0 },
  * ]
  *
- * let session = buildStrategyFastSession(ott, {
+ * let session = buildStrategyFastSession({
  *     arrOhlc,
  *     mode: 'long',
  *     serieses: { sig: arrSig },
@@ -71,7 +71,12 @@ let OPT_PS_UNIT = { keys: ['uIni', 'uTrade', 'rFee'], skipUTrade: true }
  * // => 2 50.00% 1001.8
  *
  */
-let buildStrategyFastSession = (ott, opt = {}) => {
+let buildStrategyFastSession = (opt = {}) => {
+
+    //opt, 須為一般物件; 舊簽章之第一參數ott(函數)亦於此拒絕
+    if (!isPlainObj(opt)) {
+        throw new Error(`invalid opt: must be an object`)
+    }
 
     //mode
     let mode = get(opt, 'mode', '')
@@ -319,7 +324,7 @@ let buildStrategyFastSession = (ott, opt = {}) => {
         }
 
         //summary, 直接調用官方calcOrdersSummarySimple(orders已依timeStart升序故skipSort)
-        let summary = calcOrdersSummarySimple(ott, uIni, orders, timeOhlcStart, timeOhlcEnd, { skipSort: true, intervalSec: bt.intervalSec, timeBasis: bt.timeBasis })
+        let summary = calcOrdersSummarySimple(uIni, orders, timeOhlcStart, timeOhlcEnd, { skipSort: true, intervalSec: bt.intervalSec, timeBasis: bt.timeBasis })
 
         //withOrders時回傳訂單陣列供除錯對照
         if (withOrders) {

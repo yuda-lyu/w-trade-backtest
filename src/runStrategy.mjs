@@ -381,7 +381,7 @@ let runStrategy = async(ott, strategy, funGetSeries, opt = {}) => {
         orders = calcOrdersRatio(ott, orders, bt)
 
         //評分計算
-        let _summary = calcOrdersSummary(ott, ps.uIni, orders, timeOhlcStart, timeOhlcEnd, bt)
+        let _summary = calcOrdersSummary(ps.uIni, orders, timeOhlcStart, timeOhlcEnd, bt)
 
         //merge
         summary = {

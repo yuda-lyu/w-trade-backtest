@@ -118,7 +118,7 @@ let calcSummary = async(ott, uIni, orders, timeOhlcStart, timeOhlcEnd, opt = {})
     orders = calcOrdersRatio(ott, orders, bt)
 
     //評分計算
-    let _summary = calcOrdersSummary(ott, uIni, orders, timeOhlcStart, timeOhlcEnd, bt)
+    let _summary = calcOrdersSummary(uIni, orders, timeOhlcStart, timeOhlcEnd, bt)
 
     //summary
     let summary = {

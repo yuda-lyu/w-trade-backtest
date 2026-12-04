@@ -71,7 +71,7 @@ let assertCase = async (cs, tag) => {
     let r = await runOfficial(cs)
 
     //fast session
-    let session = buildStrategyFastSession(ott, {
+    let session = buildStrategyFastSession({
         arrOhlc: cs.arrOhlc,
         mode: cs.mode,
         serieses: cs.serieses,
@@ -90,7 +90,7 @@ let assertCase = async (cs, tag) => {
     }
 
     //同場加映: calcOrdersSummarySimple對官方訂單之輸出須與完整版calcOrdersSummary對應欄位嚴格相等(固化bit-exact宣稱)
-    let smSimple = calcOrdersSummarySimple(ott, st.uIni, r.orders, r.summary.timeOhlcStart, r.summary.timeOhlcEnd)
+    let smSimple = calcOrdersSummarySimple(st.uIni, r.orders, r.summary.timeOhlcStart, r.summary.timeOhlcEnd)
     assertSummaryEqual(smSimple, r.summary, `${tag}(simple-vs-full)`)
 
     return { r, smFast }
@@ -199,7 +199,7 @@ describe('buildStrategyFastSession', function() {
     })
 
     it('conds空陣列或cond.key不在serieses時throw(同runStrategy)', function() {
-        let session = buildStrategyFastSession(ott, {
+        let session = buildStrategyFastSession({
             arrOhlc: buildArrOhlc(),
             mode: 'long',
             serieses: { sig: buildArrSig() },
@@ -209,7 +209,7 @@ describe('buildStrategyFastSession', function() {
     })
 
     it('opt.tpsls預建與惰性建置結果一致', function() {
-        let build = (tpsls) => buildStrategyFastSession(ott, {
+        let build = (tpsls) => buildStrategyFastSession({
             arrOhlc: buildArrOhlc(),
             mode: 'long',
             serieses: { sig: buildArrSig() },
@@ -219,6 +219,22 @@ describe('buildStrategyFastSession', function() {
         let smPre = build([{ tp: 0.05, sl: 0.03 }]).evaluate(input)
         let smLazy = build([]).evaluate(input)
         assert.deepStrictEqual(smPre, smLazy)
+    })
+
+    it('舊簽章(第一參數為ott函數)與其他非一般物件之opt皆throw, 不錯位建置', function() {
+        //規格: 1.1.70以前之簽章為(ott, opt), 其後移除ott參數而為(opt); opt非一般物件(含舊呼叫之ott函數)即throw, 訊息固定(V19)且不含輸入值(V20)
+        let opt = { arrOhlc: buildArrOhlc(), mode: 'long', serieses: { sig: buildArrSig() } }
+        let msg = { message: 'invalid opt: must be an object' }
+        assert.throws(() => buildStrategyFastSession(ott, opt), msg)
+        for (let v of [() => opt, null, [], 'x', 1, true, new Date(0)]) {
+            assert.throws(() => buildStrategyFastSession(v), msg, typeof v)
+        }
+        //正向對照: 同一opt以新簽章可建置; 原型為null之一般物件亦可(wsemi isPlainObj)
+        let input = { conds: [{ key: 'sig', sym: '>', th: 0.5, opr: 'and' }], tp: 0.05, sl: 0.03, settings: st }
+        let sm = buildStrategyFastSession(opt).evaluate(input)
+        assert.deepStrictEqual(buildStrategyFastSession(Object.assign(Object.create(null), opt)).evaluate(input), sm)
+        //未給(undefined)視為{}(同opt之預設), 其後依欄位檢測
+        assert.throws(() => buildStrategyFastSession(), /invalid opt\.mode/)
     })
 
 })

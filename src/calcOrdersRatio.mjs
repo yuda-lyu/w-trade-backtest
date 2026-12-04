@@ -62,8 +62,7 @@ let calcOrdersRatio = (ott, orders, opt = {}) => {
         }
 
         //dayHold, 持倉天數; timeBasis為'span'時為進場棒收盤至出場棒收盤之時長(日, 無條件進位, 至少1日), 否則為起日至訖日之日數(頭尾皆含)
-        let calcDayHold = bt.timeBasis === 'span' ? calcDayHoldSpan : calcDayHoldOpen
-        o.dayHold = calcDayHold(ott, o.timeStart, o.timeEnd)
+        o.dayHold = bt.timeBasis === 'span' ? calcDayHoldSpan(o.timeStart, o.timeEnd) : calcDayHoldOpen(ott, o.timeStart, o.timeEnd)
 
         //rProfitOrLossDay, 等效日盈虧比例(none)
         let rProfitOrLossDay = 0

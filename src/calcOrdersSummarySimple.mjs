@@ -11,6 +11,7 @@
 //   等效年化 = (uEquityFinal - uIni) / uTradeAllMax / 年數。)
 import dig from 'wsemi/src/dig.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
+import ispnum from 'wsemi/src/ispnum.mjs'
 import { parseBarTime, calcBtDays } from './barTime.mjs'
 
 /**
@@ -19,12 +20,13 @@ import { parseBarTime, calcBtDays } from './barTime.mjs'
  * 為calcOrdersSummary之精簡版，只算選股熱路徑所需欄位，純迴圈實作且不需先跑calcOrdersRatio
  * 對應欄位與完整版bit-exact: numTrade、numTradeFin、rWin、uTradeAllMax、rTradeAllMax、uEquityFinal、btDays、btYears、rEquivalentCumuProfitOrLossFinalNormYear(給相同之opt.intervalSec與opt.timeBasis時亦然)
  * opt.timeBasis為'span'(須同時給opt.intervalSec)時btDays計至末根收盤(timeOhlcEnd加opt.intervalSec秒)，btYears與等效年化隨之改變(timeOhlcEnd須為末根K線之開盤時刻，傳入窗之結束時刻會多算一根；不檢查opt.intervalSec與K線之實際間距，不符時btDays失真)；未給或'open'時不變，只給opt.intervalSec亦不變
+ * uIni非正數(wsemi ispnum，同完整版)時throw(訊息為`invalid uIni: must be a positive number`；1.1.70以前之簽章為calcOrdersSummarySimple(ott, uIni, …)，舊呼叫之第一參數為函數亦以此訊息throw，不靜默錯位)
  * opt.intervalSec非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis非'open'或'span'、或為'span'而未給opt.intervalSec時throw
+ * btDays以兩標籤之差計(同完整版，見calcOrdersSummary)
  * 不算drawdown、夏普值與累計曲線
  *
  * Unit Test: {@link https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs Github}
  * @function
- * @param {Function} ott 輸入時區時間函數，傳入時間字串回傳dayjs時間物件(可用src/ott.mjs或自行以dayjs包裝)
  * @param {Number} uIni 輸入初始資金正數
  * @param {Array} ordersAll 輸入已結算訂單陣列(經calcOrders設定timeStart、timeEnd、uTrade、uEquity、modeResult)
  * @param {String} timeOhlcStart 輸入回測起始秒時間字串
@@ -55,7 +57,7 @@ import { parseBarTime, calcBtDays } from './barTime.mjs'
  * ]
  *
  * let orders = await calcOrders(arrOhlc, ordersSubmit, { uIni: 1000 })
- * let summary = calcOrdersSummarySimple(ott, 1000, orders, '2020-01-01T00:00:00', '2020-01-01T20:00:00')
+ * let summary = calcOrdersSummarySimple(1000, orders, '2020-01-01T00:00:00', '2020-01-01T20:00:00')
  * console.log(summary)
  * // => {
  * //   numTrade: 4,
@@ -72,7 +74,12 @@ import { parseBarTime, calcBtDays } from './barTime.mjs'
  * // }
  *
  */
-let calcOrdersSummarySimple = (ott, uIni, ordersAll, timeOhlcStart, timeOhlcEnd, opt = {}) => {
+let calcOrdersSummarySimple = (uIni, ordersAll, timeOhlcStart, timeOhlcEnd, opt = {}) => {
+
+    //uIni, 舊簽章之第一參數ott(函數)亦於此拒絕
+    if (!ispnum(uIni)) {
+        throw new Error(`invalid uIni: must be a positive number`)
+    }
 
     //bt, 每根時長與時間口徑, 給了而無效於此throw
     let bt = parseBarTime(opt, 'opt')
@@ -119,7 +126,7 @@ let calcOrdersSummarySimple = (ott, uIni, ordersAll, timeOhlcStart, timeOhlcEnd,
 
     let rWin = dig(nWin / numTradeFin * 100, 2) + '%'
 
-    let btDays = calcBtDays(ott, timeOhlcStart, timeOhlcEnd, bt) //timeBasis為'span'時計至末根收盤(與完整版共用)
+    let btDays = calcBtDays(timeOhlcStart, timeOhlcEnd, bt) //timeBasis為'span'時計至末根收盤(與完整版共用)
     let btYears = btDays / 365
 
     let rEquivalentCumuProfitOrLossFinalNormYear

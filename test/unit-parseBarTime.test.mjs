@@ -1,5 +1,7 @@
 import assert from 'assert'
 import { parseBarTime, calcBtDays, calcDayHoldSpan, calcDayHoldOpen } from '../src/barTime.mjs'
+import calcOrdersRatio from '../src/calcOrdersRatio.mjs'
+import calcOrdersSummarySimple from '../src/calcOrdersSummarySimple.mjs'
 import ott from '../src/ott.mjs'
 
 
@@ -107,7 +109,7 @@ describe('calcDayHoldSpan, calcDayHoldOpen, calcBtDays', function() {
             ['2022-07-01T00:00:00', '2022-07-01T00:00:00', 1], //同時刻(至少1日)
         ]
         for (let [ts, te, d] of cs) {
-            assert.strictEqual(calcDayHoldSpan(ott, ts, te), d, `${ts} -> ${te}`)
+            assert.strictEqual(calcDayHoldSpan(ts, te), d, `${ts} -> ${te}`)
         }
     })
 
@@ -148,24 +150,123 @@ describe('calcDayHoldSpan, calcDayHoldOpen, calcBtDays', function() {
 
     it('calcBtDays: open為兩標籤之日差(截斷), span計至末根收盤', function() {
         //R-BT-04
-        assert.strictEqual(calcBtDays(ott, '2022-07-01T00:00:00', '2025-04-08T00:00:00', { intervalSec: null, timeBasis: 'open' }), 1012)
-        assert.strictEqual(calcBtDays(ott, '2022-07-01T00:00:00', '2025-04-08T00:00:00', { intervalSec: 86400, timeBasis: 'open' }), 1012)
-        assert.strictEqual(calcBtDays(ott, '2022-07-01T00:00:00', '2025-04-08T00:00:00', { intervalSec: 86400, timeBasis: 'span' }), 1013)
-        assert.strictEqual(calcBtDays(ott, '2022-07-01T00:00:00', '2025-04-08T00:00:00', { intervalSec: 14400, timeBasis: 'span' }), 1012)
-        assert.strictEqual(calcBtDays(ott, '2022-07-01T00:00:00', '2022-07-02T20:00:00', { intervalSec: 14400, timeBasis: 'open' }), 1)
-        assert.strictEqual(calcBtDays(ott, '2022-07-01T00:00:00', '2022-07-02T20:00:00', { intervalSec: 14400, timeBasis: 'span' }), 2)
-        assert.strictEqual(calcBtDays(ott, '2022-07-01T00:00:00', '2022-07-01T23:00:00', { intervalSec: 3600, timeBasis: 'span' }), 1)
+        assert.strictEqual(calcBtDays('2022-07-01T00:00:00', '2025-04-08T00:00:00', { intervalSec: null, timeBasis: 'open' }), 1012)
+        assert.strictEqual(calcBtDays('2022-07-01T00:00:00', '2025-04-08T00:00:00', { intervalSec: 86400, timeBasis: 'open' }), 1012)
+        assert.strictEqual(calcBtDays('2022-07-01T00:00:00', '2025-04-08T00:00:00', { intervalSec: 86400, timeBasis: 'span' }), 1013)
+        assert.strictEqual(calcBtDays('2022-07-01T00:00:00', '2025-04-08T00:00:00', { intervalSec: 14400, timeBasis: 'span' }), 1012)
+        assert.strictEqual(calcBtDays('2022-07-01T00:00:00', '2022-07-02T20:00:00', { intervalSec: 14400, timeBasis: 'open' }), 1)
+        assert.strictEqual(calcBtDays('2022-07-01T00:00:00', '2022-07-02T20:00:00', { intervalSec: 14400, timeBasis: 'span' }), 2)
+        assert.strictEqual(calcBtDays('2022-07-01T00:00:00', '2022-07-01T23:00:00', { intervalSec: 3600, timeBasis: 'span' }), 1)
         //1分線: 首根23:30、末根次日23:29, span恰1日, open為0
-        assert.strictEqual(calcBtDays(ott, '2024-02-29T23:30:00', '2024-03-01T23:29:00', { intervalSec: 60, timeBasis: 'open' }), 0)
-        assert.strictEqual(calcBtDays(ott, '2024-02-29T23:30:00', '2024-03-01T23:29:00', { intervalSec: 60, timeBasis: 'span' }), 1)
+        assert.strictEqual(calcBtDays('2024-02-29T23:30:00', '2024-03-01T23:29:00', { intervalSec: 60, timeBasis: 'open' }), 0)
+        assert.strictEqual(calcBtDays('2024-02-29T23:30:00', '2024-03-01T23:29:00', { intervalSec: 60, timeBasis: 'span' }), 1)
         //不足1日之窗為0
-        assert.strictEqual(calcBtDays(ott, '2024-02-29T00:00:00', '2024-02-29T22:00:00', { intervalSec: 3600, timeBasis: 'span' }), 0)
+        assert.strictEqual(calcBtDays('2024-02-29T00:00:00', '2024-02-29T22:00:00', { intervalSec: 3600, timeBasis: 'span' }), 0)
         //週線12根: open 77日, span 84日
-        assert.strictEqual(calcBtDays(ott, '2024-01-01T00:00:00', '2024-03-18T00:00:00', { intervalSec: 604800, timeBasis: 'open' }), 77)
-        assert.strictEqual(calcBtDays(ott, '2024-01-01T00:00:00', '2024-03-18T00:00:00', { intervalSec: 604800, timeBasis: 'span' }), 84)
+        assert.strictEqual(calcBtDays('2024-01-01T00:00:00', '2024-03-18T00:00:00', { intervalSec: 604800, timeBasis: 'open' }), 77)
+        assert.strictEqual(calcBtDays('2024-01-01T00:00:00', '2024-03-18T00:00:00', { intervalSec: 604800, timeBasis: 'span' }), 84)
         //每根時長與資料間距不符時不檢查: 日線之窗給14400則只加4小時(截斷後與open同), 給604800則多算6日
-        assert.strictEqual(calcBtDays(ott, '2023-01-01T00:00:00', '2023-01-07T00:00:00', { intervalSec: 14400, timeBasis: 'span' }), 6)
-        assert.strictEqual(calcBtDays(ott, '2023-01-01T00:00:00', '2023-01-07T00:00:00', { intervalSec: 604800, timeBasis: 'span' }), 13)
+        assert.strictEqual(calcBtDays('2023-01-01T00:00:00', '2023-01-07T00:00:00', { intervalSec: 14400, timeBasis: 'span' }), 6)
+        assert.strictEqual(calcBtDays('2023-01-01T00:00:00', '2023-01-07T00:00:00', { intervalSec: 604800, timeBasis: 'span' }), 13)
+    })
+
+    //R-DATE-03: calcBtDays、calcDayHoldSpan之兩標籤之差以wsemi getTimeDiff計, 不帶時差者為牆鐘差(每日固定86400秒, 不受時區之日光節約影響), 帶時差者為時刻差, 任一無效或一帶一不帶回NaN
+    //  DAYS0, 台北午夜不存在之日(1937年改用+09:00與1946~1961、1974、1975、1979之日光節約起始), 以Intl逐30分掃描1896~1989之牆鐘取得
+    let DAYS0 = ['1937-10-01', '1946-05-15', '1947-04-15', '1948-05-01', '1949-05-01', '1950-05-01', '1951-05-01', '1952-03-01', '1953-04-01', '1954-04-01', '1955-04-01', '1956-04-01', '1957-04-01', '1958-04-01', '1959-04-01', '1960-06-01', '1961-06-01', '1974-04-01', '1975-04-01', '1979-07-01']
+    let addD = (s, n) => new Date(Date.UTC(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1, Number(s.slice(8, 10)) + n)).toISOString().slice(0, 10)
+
+    it('calcBtDays、calcDayHoldSpan: 台北午夜不存在之20日以牆鐘差計(修前少1日或多1日)', function() {
+        //前提: 各日之午夜(以+08:00換算之時刻)於台北顯示為01:00, 即該午夜不存在(以Intl判定, 不經被測物)
+        let fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+        for (let D of DAYS0) {
+            let t = Date.parse(`${D}T00:00:00+08:00`)
+            assert.strictEqual(fmt.format(new Date(t)), '01:00', `前提: ${D}之午夜不存在`)
+        }
+        assert.strictEqual(DAYS0.length, 20)
+
+        let open = { intervalSec: null, timeBasis: 'open' }
+        let spanD = { intervalSec: 86400, timeBasis: 'span' }
+        let span4 = { intervalSec: 14400, timeBasis: 'span' }
+        for (let D of DAYS0) {
+            let D0 = addD(D, -1)
+            let D1 = addD(D, 1)
+            //open: 自不存在之午夜起1日之窗為1日(修前0日), 至不存在之午夜止亦為1日
+            assert.strictEqual(calcBtDays(`${D}T00:00:00`, `${D1}T00:00:00`, open), 1, `open ${D} -> ${D1}`)
+            assert.strictEqual(calcBtDays(`${D0}T00:00:00`, `${D}T00:00:00`, open), 1, `open ${D0} -> ${D}`)
+            //span: 日線2根(首根開盤至末根收盤)為2日; 4hr自前日20:00至當日20:00為1日又4小時, 截斷為1日
+            assert.strictEqual(calcBtDays(`${D0}T00:00:00`, `${D}T00:00:00`, spanD), 2, `span ${D0} -> ${D}`)
+            assert.strictEqual(calcBtDays(`${D}T00:00:00`, `${D1}T00:00:00`, spanD), 2, `span ${D} -> ${D1}`)
+            assert.strictEqual(calcBtDays(`${D0}T20:00:00`, `${D}T20:00:00`, span4), 1, `span4 ${D0} -> ${D}`)
+            //calcDayHoldSpan: 日線次根出場為1日(修前跨入不存在之午夜者為2日), 4hr之20:00至次日04:00為8小時, 進位為1日
+            assert.strictEqual(calcDayHoldSpan(`${D0}T00:00:00`, `${D}T00:00:00`), 1, `hold ${D0} -> ${D}`)
+            assert.strictEqual(calcDayHoldSpan(`${D}T00:00:00`, `${D1}T00:00:00`), 1, `hold ${D} -> ${D1}`)
+            assert.strictEqual(calcDayHoldSpan(`${D0}T20:00:00`, `${D}T04:00:00`), 1, `hold4 ${D0} -> ${D}`)
+            assert.strictEqual(calcDayHoldSpan(`${D0}T00:00:00`, `${D1}T00:00:00`), 2, `hold2 ${D0} -> ${D1}`)
+        }
+    })
+
+    it('calcBtDays、calcDayHoldSpan: 帶時差之標籤為時刻差; 年份0000~0099與地方平時之界不偏; 一帶一不帶或無效回NaN', function() {
+        let open = { intervalSec: null, timeBasis: 'open' }
+        let spanD = { intervalSec: 86400, timeBasis: 'span' }
+        //帶時差: 2020-01-01T00:00:00+08:00至2020-01-02T00:00:00Z為32小時
+        assert.strictEqual(calcBtDays('2020-01-01T00:00:00+08:00', '2020-01-02T00:00:00Z', open), 1)
+        assert.strictEqual(calcBtDays('2020-01-01T00:00:00+08:00', '2020-01-02T00:00:00Z', spanD), 2)
+        assert.strictEqual(calcDayHoldSpan('2020-01-01T00:00:00+08:00', '2020-01-02T00:00:00Z'), 2)
+        assert.strictEqual(calcDayHoldSpan('2020-01-01T00:00:00+08:00', '2019-12-31T16:00:00Z'), 1) //同一時刻, 至少1日
+        //年份0099為平年(不對映1999), 0100為平年, 0096為閏年
+        assert.strictEqual(calcBtDays('0099-01-01T00:00:00', '0100-01-01T00:00:00', open), 365)
+        assert.strictEqual(calcBtDays('0096-01-01T00:00:00', '0097-01-01T00:00:00', open), 366)
+        assert.strictEqual(calcBtDays('0099-12-31T00:00:00', '0100-01-01T00:00:00', spanD), 2)
+        assert.strictEqual(calcDayHoldSpan('0099-12-31T00:00:00', '0100-01-01T00:00:00'), 1)
+        //台北之地方平時(+08:06)與+08:00之界(1896-01-01), 牆鐘差為1日(時刻差少6分)
+        assert.strictEqual(calcBtDays('1895-12-31T00:00:00', '1896-01-01T00:00:00', open), 1)
+        assert.strictEqual(calcDayHoldSpan('1895-12-31T00:00:00', '1896-01-01T00:00:00'), 1)
+        //訖早於起: 截斷向0, 不出現-0(open與span皆然)
+        assert.ok(Object.is(calcBtDays('2020-01-02T00:00:00', '2020-01-01T12:00:00', open), 0))
+        assert.strictEqual(calcBtDays('2020-01-03T00:00:00', '2020-01-01T12:00:00', open), -1)
+        assert.ok(Object.is(calcBtDays('2020-01-03T00:00:00', '2020-01-02T00:00:00', { intervalSec: 3600, timeBasis: 'span' }), 0))
+        assert.ok(Object.is(calcBtDays('2020-01-03T00:00:00', '2020-01-02T00:00:00', spanD), 0))
+        //calcDayHoldSpan: 訖早於起為至少1日; 多1毫秒即進位
+        assert.strictEqual(calcDayHoldSpan('2020-01-03T00:00:00', '2020-01-01T00:00:00'), 1)
+        assert.strictEqual(calcDayHoldSpan('2020-01-01T00:00:00', '2020-01-02T00:00:00.001'), 2)
+        assert.strictEqual(calcDayHoldSpan('2020-01-01T00:00:00', '2020-01-02T00:00:00.000'), 1)
+        //舊簽章(第一參數為ott)即throw, 不靜默錯位為NaN(第866/855項續: 移除ott參數)
+        assert.throws(() => calcBtDays(ott, '2020-01-01T00:00:00', '2020-01-03T00:00:00', spanD), { message: 'invalid timeOhlcStart: must be a time string' })
+        assert.throws(() => calcBtDays(ott, '2020-01-01T00:00:00', '2020-01-03T00:00:00', open), { message: 'invalid timeOhlcStart: must be a time string' })
+        assert.throws(() => calcDayHoldSpan(ott, '2020-01-01T00:00:00', '2020-01-03T00:00:00'), { message: 'invalid timeStart: must be a time string' })
+        //一帶一不帶、無效、不存在之日期: NaN
+        let bad = [
+            ['2020-01-01T00:00:00', '2020-01-02T00:00:00Z'],
+            ['2020-01-01T00:00:00+08:00', '2020-01-02T00:00:00'],
+            ['2020-02-30T00:00:00', '2020-03-02T00:00:00'],
+            ['2020-01-01T00:00:00', 'Invalid Date'],
+            ['2020-01-01 00:00:00', '2020-01-02 00:00:00'],
+            ['', '2020-01-02T00:00:00'],
+        ]
+        for (let [ts, te] of bad) {
+            assert.ok(Number.isNaN(calcBtDays(ts, te, open)), `open ${ts} -> ${te}`)
+            assert.ok(Number.isNaN(calcBtDays(ts, te, spanD)), `span ${ts} -> ${te}`)
+            assert.ok(Number.isNaN(calcDayHoldSpan(ts, te)), `hold ${ts} -> ${te}`)
+        }
+    })
+
+    it('calcBtDays、calcDayHoldSpan: 只拒舊簽章; 新簽章之第一參數為函數者同其他無效時間回NaN, 呼叫端之無效時間契約不變', async function() {
+        //規格: 舊簽章為第一參數為函數且多給1個實參(calcBtDays 4個、calcDayHoldSpan 3個)即throw; 新簽章之第一參數為函數者同其他非時間字串回NaN
+        let spanD = { intervalSec: 86400, timeBasis: 'span' }
+        let fn = () => '2020-01-01T00:00:00'
+        assert.ok(Number.isNaN(calcBtDays(fn, '2020-01-03T00:00:00', spanD)))
+        assert.ok(Number.isNaN(calcDayHoldSpan(fn, '2020-01-03T00:00:00')))
+        assert.throws(() => calcDayHoldSpan(fn, '2020-01-01T00:00:00', undefined), { message: 'invalid timeStart: must be a time string' }) //舊簽章之實參數(明給undefined亦算)
+        //calcOrdersRatio之span: 已平倉單之timeStart無效(含函數)時dayHold與rProfitOrLossDay為NaN, 不拋錯、不中止其餘訂單
+        let os = calcOrdersRatio(ott, [
+            { modeResult: 'profit', timeStart: fn, timeEnd: '2020-01-03T00:00:00', rProfitOrLoss: 0.1 },
+            { modeResult: 'profit', timeStart: '2020-01-01T00:00:00', timeEnd: '2020-01-03T00:00:00', rProfitOrLoss: 0.21 },
+        ], spanD)
+        assert.ok(Number.isNaN(os[0].dayHold) && Number.isNaN(os[0].rProfitOrLossDay))
+        assert.strictEqual(os[1].dayHold, 2)
+        //calcOrdersSummarySimple(不先檢查時間字串): timeOhlcStart無效(含函數)時btDays為NaN, 不拋錯
+        let sm = calcOrdersSummarySimple(1000, [], fn, '2020-01-03T00:00:00', spanD)
+        assert.ok(Number.isNaN(sm.btDays))
     })
 
 })

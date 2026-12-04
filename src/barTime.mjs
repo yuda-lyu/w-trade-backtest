@@ -1,6 +1,7 @@
 import iseint from 'wsemi/src/iseint.mjs'
 import cint from 'wsemi/src/cint.mjs'
-import getTimeBetween from 'wsemi/src/getTimeBetween.mjs'
+import getTimeDiff from 'wsemi/src/getTimeDiff.mjs'
+import getDayDiff from 'wsemi/src/getDayDiff.mjs'
 
 
 //intervalSec之上限(365日)與種類描述(錯誤訊息用)
@@ -65,57 +66,83 @@ let parseBarTime = (obj, name = 'opt') => {
 /**
  * 計算回測天數btDays(內部用, 不入聚合入口與文件)；calcOrdersSummary與calcOrdersSummarySimple共用，使兩者之btDays逐位相同
  *
- * bt.timeBasis為'open'時為首根與末根開盤時刻標籤之日差(dayjs之diff以'day'截斷，現行)；為'span'時計至末根收盤(末根開盤加bt.intervalSec秒)，即首根開盤至末根收盤之整日數(截斷)
+ * bt.timeBasis為'open'時為首根與末根開盤時刻標籤之日差(截斷)；為'span'時計至末根收盤(末根開盤加bt.intervalSec秒)，即首根開盤至末根收盤之整日數(截斷)
+ * 日差以wsemi getTimeDiff計兩標籤之差：不帶時差之標籤為牆鐘差(每日固定86400秒，不受時區之日光節約影響，如Asia/Taipei之1974-04-01至04-02為1日)，帶時差者為時刻差；任一無效或一帶一不帶時差回傳NaN；不經ott
  * 'span'時timeOhlcEnd須為末根K線之開盤時刻(若傳入窗之結束時刻而非末根開盤，會多算一根)；不足1日之窗為0(年化與等效年化為0)
+ * 1.1.70以前之簽章為calcBtDays(ott, timeOhlcStart, timeOhlcEnd, bt)：以舊簽章呼叫(第一參數為函數且給4個實參)即throw(訊息為`invalid timeOhlcStart: must be a time string`)，不靜默錯位；新簽章(3個實參)之第一參數為函數者同其他非時間字串回傳NaN(calcOrdersSummarySimple之無效時間契約不變)
  *
  * @function
- * @param {Function} ott 輸入時區時間函數
  * @param {String} timeOhlcStart 輸入首根開盤時刻字串
  * @param {String} timeOhlcEnd 輸入末根開盤時刻字串
  * @param {Object} bt 輸入parseBarTime之回傳物件
- * @returns {Number} 回傳回測天數
+ * @returns {Number} 回傳回測天數，任一時刻無效時回傳NaN
  * @example
  *
- * console.log(calcBtDays(ott, '2022-07-01T00:00:00', '2025-04-08T00:00:00', { intervalSec: 86400, timeBasis: 'span' }))
+ * console.log(calcBtDays('2022-07-01T00:00:00', '2025-04-08T00:00:00', { intervalSec: 86400, timeBasis: 'span' }))
  * // => 1013
  *
  */
-let calcBtDays = (ott, timeOhlcStart, timeOhlcEnd, bt) => {
-    if (bt.timeBasis === 'span') {
-        return ott(timeOhlcEnd).add(bt.intervalSec, 'second').diff(ott(timeOhlcStart), 'day')
+let calcBtDays = (timeOhlcStart, timeOhlcEnd, bt, ...rest) => {
+
+    //舊簽章(ott, timeOhlcStart, timeOhlcEnd, bt): 第一參數為函數且多給1個實參; 只拒舊簽章, 新簽章之無效時間仍回NaN
+    if (typeof timeOhlcStart === 'function' && rest.length > 0) {
+        throw new Error(`invalid timeOhlcStart: must be a time string`)
     }
-    return ott(timeOhlcEnd).diff(ott(timeOhlcStart), 'day')
+
+    //ms, 兩標籤之差(毫秒)
+    let ms = getTimeDiff(timeOhlcStart, timeOhlcEnd, 'milliseconds')
+    if (ms === null) {
+        return NaN
+    }
+
+    //span計至末根收盤
+    if (bt.timeBasis === 'span') {
+        ms += bt.intervalSec * 1000
+    }
+
+    return Math.trunc(ms / 86400000) + 0 //截斷, +0使-0為0
 }
 
 
 /**
  * 計算timeBasis為'span'時之持倉天數(內部用, 不入聚合入口與文件)
  *
- * 進場於進場棒收盤(timeStart加每根時長)、出場至遲於出場棒收盤(timeEnd加每根時長)，兩者之差等於兩開盤時刻標籤之差；以日計(dayjs之diff以'day'取小數)、無條件進位、至少1日
+ * 進場於進場棒收盤(timeStart加每根時長)、出場至遲於出場棒收盤(timeEnd加每根時長)，兩者之差等於兩開盤時刻標籤之差；以日計(取小數)、無條件進位、至少1日
  * 為經過之時長而非根數: 日線無缺根時持k根即k日，有缺根時為經過之日數
+ * 兩標籤之差以wsemi getTimeDiff計：不帶時差之標籤為牆鐘差(每日固定86400秒，不受時區之日光節約影響，如Asia/Taipei之1974-03-31至04-01為1日)，帶時差者為時刻差；任一無效或一帶一不帶時差回傳NaN；不經ott
+ * 1.1.70以前之簽章為calcDayHoldSpan(ott, timeStart, timeEnd)：以舊簽章呼叫(第一參數為函數且給3個實參)即throw(訊息為`invalid timeStart: must be a time string`)，不靜默錯位；新簽章(2個實參)之第一參數為函數者同其他非時間字串回傳NaN(calcOrdersRatio之無效時間契約不變)
  *
  * @function
- * @param {Function} ott 輸入時區時間函數
  * @param {String} timeStart 輸入進場棒之開盤時刻字串
  * @param {String} timeEnd 輸入出場棒之開盤時刻字串
- * @returns {Number} 回傳持倉天數
+ * @returns {Number} 回傳持倉天數，任一時刻無效時回傳NaN
  * @example
  *
- * console.log(calcDayHoldSpan(ott, '2022-07-01T20:00:00', '2022-07-02T00:00:00'))
+ * console.log(calcDayHoldSpan('2022-07-01T20:00:00', '2022-07-02T00:00:00'))
  * // => 1
  *
  */
-let calcDayHoldSpan = (ott, timeStart, timeEnd) => {
-    return Math.max(1, Math.ceil(ott(timeEnd).diff(ott(timeStart), 'day', true)))
+let calcDayHoldSpan = (timeStart, timeEnd, ...rest) => {
+
+    //舊簽章(ott, timeStart, timeEnd): 第一參數為函數且多給1個實參; 只拒舊簽章, 新簽章之無效時間仍回NaN
+    if (typeof timeStart === 'function' && rest.length > 0) {
+        throw new Error(`invalid timeStart: must be a time string`)
+    }
+
+    let d = getTimeDiff(timeStart, timeEnd, 'days')
+    if (d === null) {
+        return NaN
+    }
+    return Math.max(1, Math.ceil(d))
 }
 
 
 /**
  * 計算timeBasis為'open'時之持倉天數(內部用, 不入聚合入口與文件)
  *
- * 起訖日為ott所給時間物件之日字串('YYYY-MM-DD')，持倉天數為起日至訖日之日數(頭尾皆含，以wsemi getTimeBetween取日序列，起訖同日為1)
+ * 起訖日為ott所給時間物件之日字串('YYYY-MM-DD')，持倉天數為起日至訖日之日數(頭尾皆含，即wsemi getDayDiff之曆日差+1，起訖同日為1)
  * 日數以日曆欄位計，不受時區之日光節約影響(以dayjs之diff計時，起日為午夜不存在之日者少算1日，如Asia/Taipei之1974-04-01)
- * 訖日早於起日時回傳負向之日差+1(日差-1為0)；任一時刻取不到有效日字串時回傳NaN
+ * 訖日早於起日時回傳負向之日差+1(日差-1為0)；任一時刻取不到有效日字串(年份0000~9999之有效日)時回傳NaN
  *
  * @function
  * @param {Function} ott 輸入時區時間函數
@@ -132,14 +159,13 @@ let calcDayHoldOpen = (ott, timeStart, timeEnd) => {
     let ds = ott(timeStart).format('YYYY-MM-DD')
     let de = ott(timeEnd).format('YYYY-MM-DD')
 
-    //getTimeBetween於起大於訖或任一無效時回傳[], 訖日早於起日時反向取序列
-    let reversed = ds > de
-    let days = reversed ? getTimeBetween(de, ds, 'days') : getTimeBetween(ds, de, 'days')
-    if (days.length === 0) {
+    //n, 曆日差(訖減起, O(1)), 任一無效為null
+    let n = getDayDiff(ds, de)
+    if (n === null) {
         return NaN
     }
 
-    return reversed ? 2 - days.length : days.length
+    return n + 1
 }
 
 

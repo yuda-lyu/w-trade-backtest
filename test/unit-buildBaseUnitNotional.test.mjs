@@ -296,7 +296,7 @@ describe('buildBaseUnitNotional', function() {
                 let st1 = { uIni: 10000, uTrade: 1, rFee }
                 let rU = await runOff(cs, stU)
                 let r1 = await runOff(cs, st1)
-                let session = buildStrategyFastSession(ott, { arrOhlc: cs.arrOhlc, mode: cs.mode, serieses: cs.serieses })
+                let session = buildStrategyFastSession({ arrOhlc: cs.arrOhlc, mode: cs.mode, serieses: cs.serieses })
                 let smFast = session.evaluate({ conds: cs.conds, tp: cs.tp, sl: cs.sl, settings: stU })
                 let wo = session.evaluate({ conds: cs.conds, tp: cs.tp, sl: cs.sl, settings: stU }, { withOrders: true })
                 let tbl = await buildCache(cs, tpsl)
@@ -358,7 +358,7 @@ describe('buildBaseUnitNotional', function() {
 
         it('摘要: 精簡版與完整版於各單名義不同時對應欄位逐位相同', function() {
             for (let { tag, rU } of res) {
-                let sm = calcOrdersSummarySimple(ott, 10000, rU.orders, rU.summary.timeOhlcStart, rU.summary.timeOhlcEnd)
+                let sm = calcOrdersSummarySimple(10000, rU.orders, rU.summary.timeOhlcStart, rU.summary.timeOhlcEnd)
                 assertSummaryEqual(sm, rU.summary, `${tag}(simple-vs-full)`)
             }
         })
@@ -374,7 +374,7 @@ describe('buildBaseUnitNotional', function() {
         it('ordersFromBars: 同一組進場下訂單與runStrategy逐位相同, 其精簡摘要與runStrategy之摘要逐位相同', function() {
             for (let { tag, rU, oFb } of res) {
                 assertOrdersEqual(oFb, rU.orders, `${tag}(ordersFromBars)`)
-                let sm = calcOrdersSummarySimple(ott, 10000, oFb, rU.summary.timeOhlcStart, rU.summary.timeOhlcEnd, { skipSort: true })
+                let sm = calcOrdersSummarySimple(10000, oFb, rU.summary.timeOhlcStart, rU.summary.timeOhlcEnd, { skipSort: true })
                 assertSummaryEqual(sm, rU.summary, `${tag}(ordersFromBars summary)`)
             }
         })
@@ -419,7 +419,7 @@ describe('buildBaseUnitNotional', function() {
                 return o
             }
             assert.deepStrictEqual(omitTime(rU.summary), omitTime(rC.summary), `${mode} runStrategy summary`)
-            let session = buildStrategyFastSession(ott, { arrOhlc, mode, serieses })
+            let session = buildStrategyFastSession({ arrOhlc, mode, serieses })
             let input = { conds, tp: 0.05, sl: 0.05 }
             assert.deepStrictEqual(session.evaluate({ ...input, settings: stU }), session.evaluate({ ...input, settings: stC }), `${mode} fast`)
             assert.deepStrictEqual(session.evaluate({ ...input, settings: stU }, { withOrders: true }), session.evaluate({ ...input, settings: stC }, { withOrders: true }), `${mode} fast withOrders`)
@@ -455,8 +455,8 @@ describe('buildBaseUnitNotional', function() {
             assert.ok(approx(orders[0].uProfitOrLoss, uA * 0.03, 1e-12))
             assert.ok(approx(orders[1].uProfitOrLoss, uB * -0.02, 1e-12))
             orders = calcOrdersRatio(ott, orders)
-            let full = calcOrdersSummary(ott, 10000, orders, t0, te)
-            let simple = calcOrdersSummarySimple(ott, 10000, orders, t0, te)
+            let full = calcOrdersSummary(10000, orders, t0, te)
+            let simple = calcOrdersSummarySimple(10000, orders, t0, te)
             let viaSummary = await calcSummary(ott, 10000, orders, t0, te)
             for (let [nm, sm] of [['full', full], ['simple', simple], ['calcSummary', viaSummary]]) {
                 assert.ok(approx(sm.uTradeAllMax, maxHold, 1e-9), `${nm} uTradeAllMax=${sm.uTradeAllMax}`)
@@ -480,7 +480,7 @@ describe('buildBaseUnitNotional', function() {
         let M = r.summary.uTradeAllMax
         assert.strictEqual(r.summary.numTrade, 3)
         assert.ok(approx(M, 22 + 23.1 + 22.66, 1e-9), `M=${M}`) //三單同時在倉
-        let session = buildStrategyFastSession(ott, { arrOhlc, mode: 'long', serieses })
+        let session = buildStrategyFastSession({ arrOhlc, mode: 'long', serieses })
         let input = { conds: cs.conds, tp: 0.5, sl: 0.5 }
         let tbl = await buildCache(cs, 50)
         let ets = r.orders.map((o) => o.timeStart)
@@ -489,7 +489,7 @@ describe('buildBaseUnitNotional', function() {
             let rS = await runOff(cs, { uIni, uTrade: 1, rFee, unit })
             let smF = session.evaluate({ ...input, settings: { uIni, rFee, unit } })
             let smW = session.evaluate({ ...input, settings: { uIni, rFee, unit } }, { withOrders: true }).summary
-            let smO = calcOrdersSummarySimple(ott, uIni, tbl.ordersFromBars('long', 50, ets, { uIni, rFee, unit }), rS.summary.timeOhlcStart, rS.summary.timeOhlcEnd)
+            let smO = calcOrdersSummarySimple(uIni, tbl.ordersFromBars('long', 50, ets, { uIni, rFee, unit }), rS.summary.timeOhlcStart, rS.summary.timeOhlcEnd)
             for (let [nm, sm] of [['runStrategy', rS.summary], ['fast', smF], ['fast withOrders', smW], ['ordersFromBars', smO]]) {
                 assert.strictEqual(sm.uTradeAllMax, M, `${nm} uIni=${uIni} uTradeAllMax`)
                 assert.ok(sm.uTradeAllMax > uIni, `${nm} uIni=${uIni}`)
@@ -510,7 +510,7 @@ describe('buildBaseUnitNotional', function() {
         let bad = { rule: { ...RA, stepSize: -1 } }
         let msgBad = 'invalid settings.unit.rule.stepSize: must be a positive number'
         await assert.rejects(runOff(cs, { uIni: 10000, uTrade: 1, rFee, unit: bad }), { message: msgBad })
-        let session = buildStrategyFastSession(ott, { arrOhlc, mode: 'long', serieses })
+        let session = buildStrategyFastSession({ arrOhlc, mode: 'long', serieses })
         let input = { conds: cs.conds, tp: 0.05, sl: 0.05 }
         assert.throws(() => session.evaluate({ ...input, settings: { uIni: 10000, rFee, unit: bad } }), { message: msgBad })
         assert.throws(() => session.evaluate({ ...input, settings: { uIni: 10000, rFee, unit: 'x' } }), { message: 'invalid settings.unit: must be an object' })
@@ -544,7 +544,7 @@ describe('buildBaseUnitNotional', function() {
         }
         let b = await runOff(cs2, { uIni: 1000, uTrade: 7, rFee })
         assert.ok(b.orders.length >= 2, `orders=${b.orders.length}`)
-        let s2 = buildStrategyFastSession(ott, { arrOhlc, mode: 'long', serieses: serieses2 })
+        let s2 = buildStrategyFastSession({ arrOhlc, mode: 'long', serieses: serieses2 })
         let w0 = s2.evaluate({ ...input, settings: { uIni: 1000, uTrade: 7, rFee } }, { withOrders: true })
         let o0 = tbl.ordersFromBars('long', 5, [times[0], times[2]], { uTrade: 7 })
         for (let u of [null, undefined]) {
@@ -567,7 +567,7 @@ describe('buildBaseUnitNotional', function() {
         let rb = await runOff(cs, { uIni: 10000, uTrade: 100, rFee, unit: u1 })
         assert.ok(ra.orders.length >= 3, `orders=${ra.orders.length}`)
         assert.deepStrictEqual(ra.orders, rb.orders)
-        let session = buildStrategyFastSession(ott, { arrOhlc: cs.arrOhlc, mode: cs.mode, serieses: cs.serieses })
+        let session = buildStrategyFastSession({ arrOhlc: cs.arrOhlc, mode: cs.mode, serieses: cs.serieses })
         let input = { conds: cs.conds, tp: cs.tp, sl: cs.sl }
         let w1 = session.evaluate({ ...input, settings: { uIni: 10000, rFee, unit: u1 } }, { withOrders: true })
         let w3 = session.evaluate({ ...input, settings: { uIni: 10000, rFee, unit: u3 } }, { withOrders: true })
@@ -618,7 +618,7 @@ describe('buildBaseUnitNotional', function() {
         assert.strictEqual(rr.orders.length, rA.orders.length + rB.orders.length)
         //合併摘要之本金為各策略uIni之和(照現行, 不因unit改變), 最大持倉名義為實際名義(不檢是否超過本金)
         assert.strictEqual(rr.summary.uTradeAllMax > 0, true)
-        let sm = calcOrdersSummarySimple(ott, 10000, rr.orders, rr.summary.timeOhlcStart, rr.summary.timeOhlcEnd)
+        let sm = calcOrdersSummarySimple(10000, rr.orders, rr.summary.timeOhlcStart, rr.summary.timeOhlcEnd)
         assert.strictEqual(sm.uTradeAllMax, rr.summary.uTradeAllMax)
         //unit給了而無效: 於任何策略之執行前reject, 訊息指名策略索引; 不被略過(其餘有效之策略亦不執行)
         let bad = { rule: { ...RA, minQty: -1 } }
@@ -658,7 +658,7 @@ describe('buildBaseUnitNotional', function() {
         rS.orders.forEach((o, i) => assertOrderUnit(o, uNum, `runStrategy字串 orders[${i}]`))
         assert.deepStrictEqual(rS.orders, rN.orders)
         assert.deepStrictEqual(omitTime(rS.summary), omitTime(rN.summary))
-        let session = buildStrategyFastSession(ott, { arrOhlc: cs.arrOhlc, mode: cs.mode, serieses: cs.serieses })
+        let session = buildStrategyFastSession({ arrOhlc: cs.arrOhlc, mode: cs.mode, serieses: cs.serieses })
         let input = { conds: cs.conds, tp: cs.tp, sl: cs.sl }
         let wS = session.evaluate({ ...input, settings: { uIni: 10000, rFee, unit: uStr } }, { withOrders: true })
         wS.orders.forEach((o, i) => assertOrderUnit(o, uNum, `fast字串 orders[${i}]`))

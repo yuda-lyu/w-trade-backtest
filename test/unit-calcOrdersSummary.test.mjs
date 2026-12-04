@@ -7,7 +7,7 @@ import { approx, t00, t20, buildArrOhlc, buildOrders } from './unit-setup.mjs'
 
 
 //規格來源: src/calcOrdersSummary.mjs
-//  calcOrdersSummary(ott, uIni, ordersAll, timeOhlcStart, timeOhlcEnd): 統計交易次數/勝率/最大回撤/最大持倉/夏普值/最終權益等
+//  calcOrdersSummary(uIni, ordersAll, timeOhlcStart, timeOhlcEnd): 統計交易次數/勝率/最大回撤/最大持倉/夏普值/最終權益等
 
 
 describe('calcOrdersSummary', function() {
@@ -15,7 +15,7 @@ describe('calcOrdersSummary', function() {
     let buildSummary = async () => {
         let orders = await calcOrders(buildArrOhlc(), buildOrders(), { uIni: 1000 })
         orders = calcOrdersRatio(ott, orders)
-        return calcOrdersSummary(ott, 1000, orders, t00, t20)
+        return calcOrdersSummary(1000, orders, t00, t20)
     }
 
     it('交易次數與勝率: 4筆共3筆已平倉, 2勝1敗, rWin=66.67%', async function() {
@@ -63,9 +63,26 @@ describe('calcOrdersSummary', function() {
     })
 
     it('uIni非正數時throw', function() {
+        //規格: uIni非正數(wsemi ispnum)即throw, 訊息依V19且不含輸入值
         assert.throws(() => {
-            calcOrdersSummary(ott, 0, [], t00, t20)
-        }, { message: `uIni[0] is not a positive number` })
+            calcOrdersSummary(0, [], t00, t20)
+        }, { message: `invalid uIni: must be a positive number` })
+    })
+
+    it('舊簽章(第一參數為ott函數)與其他非正數之第一參數皆throw, 不錯位計算', async function() {
+        //規格: 1.1.70以前之簽章為(ott, uIni, …), 其後移除ott參數而為(uIni, ordersAll, timeOhlcStart, timeOhlcEnd, opt); 第一參數非正數(含舊呼叫之ott函數)即throw, 訊息固定(V19)且不含輸入值(V20)
+        let orders = await calcOrders(buildArrOhlc(), buildOrders(), { uIni: 1000 })
+        orders = calcOrdersRatio(ott, orders)
+        let msg = { message: `invalid uIni: must be a positive number` }
+        assert.throws(() => calcOrdersSummary(ott, 1000, orders, t00, t20), msg)
+        //正數之數字字串與Infinity依wsemi ispnum為正數(既有契約), 不列入
+        for (let v of [() => 1000, '-1', 'abc', -1, NaN, -Infinity, null, undefined, {}, [], true]) {
+            assert.throws(() => calcOrdersSummary(v, orders, t00, t20), msg, typeof v)
+        }
+        //正向對照: wsemi ispnum所收者(正數、正數之數字字串、Infinity)不被入口檢測拒絕
+        for (let v of [1000, '1000', Infinity]) {
+            assert.strictEqual(calcOrdersSummary(v, orders, t00, t20).numTrade, 4, String(v))
+        }
     })
 
 })

@@ -143,7 +143,7 @@ describe('timeBasis與intervalSec', function() {
                     if (JSON.stringify(rS.orders) !== JSON.stringify(r0.orders) || JSON.stringify(omitTime(rS.summary)) !== JSON.stringify(omitTime(r0.summary))) {
                         nSpanDiff++
                     }
-                    let sess = buildStrategyFastSession(ott, { arrOhlc: cs.arrOhlc, mode: cs.mode, serieses: cs.serieses })
+                    let sess = buildStrategyFastSession({ arrOhlc: cs.arrOhlc, mode: cs.mode, serieses: cs.serieses })
                     let input = { conds: cs.conds, tp: cs.tp, sl: cs.sl, settings: { uIni: 1000, uTrade: 100, rFee: 0.0005 } }
                     let f0 = sess.evaluate(input, { withOrders: true })
                     let ts = cs.arrOhlc[0].time
@@ -160,8 +160,8 @@ describe('timeBasis與intervalSec', function() {
                         let oA = calcOrdersRatio(ott, await calcOrders(cs.arrOhlc, r0.orders.map((o) => ({ ...o, timeEnd: '', priceEnd: '', modeResult: '' })), { uIni: 1000 }))
                         let oB = calcOrdersRatio(ott, await calcOrders(cs.arrOhlc, r0.orders.map((o) => ({ ...o, timeEnd: '', priceEnd: '', modeResult: '' })), { uIni: 1000 }), bt)
                         assert.deepStrictEqual(oB, oA)
-                        assert.deepStrictEqual(calcOrdersSummary(ott, 1000, oB, ts, te, bt), calcOrdersSummary(ott, 1000, oA, ts, te))
-                        assert.deepStrictEqual(calcOrdersSummarySimple(ott, 1000, oB, ts, te, bt), calcOrdersSummarySimple(ott, 1000, oA, ts, te))
+                        assert.deepStrictEqual(calcOrdersSummary(1000, oB, ts, te, bt), calcOrdersSummary(1000, oA, ts, te))
+                        assert.deepStrictEqual(calcOrdersSummarySimple(1000, oB, ts, te, bt), calcOrdersSummarySimple(1000, oA, ts, te))
                         assert.deepStrictEqual(omitTime(await calcSummary(ott, 1000, oB, ts, te, bt)), omitTime(await calcSummary(ott, 1000, oA, ts, te)))
                     }
                     //runStrategies: 各策略皆給同一intervalSec
@@ -280,8 +280,8 @@ describe('timeBasis與intervalSec', function() {
             for (let m = 12; m <= n; m++) {
                 let ts = cs.arrOhlc[0].time
                 let te = cs.arrOhlc[m - 1].time
-                let a = calcOrdersSummarySimple(ott, 1000, [], ts, te, { intervalSec: 14400, timeBasis: 'span' })
-                let b = calcOrdersSummarySimple(ott, 1000, [], ts, te)
+                let a = calcOrdersSummarySimple(1000, [], ts, te, { intervalSec: 14400, timeBasis: 'span' })
+                let b = calcOrdersSummarySimple(1000, [], ts, te)
                 let hourDiff = (msOf(te) - msOf(ts)) / 3600000 % 24
                 if (hourDiff === 20) {
                     assert.strictEqual(a.btDays, b.btDays + 1, `${ts}->${te}`)
@@ -376,13 +376,13 @@ describe('timeBasis與intervalSec', function() {
                     let te = r.summary.timeOhlcEnd
 
                     //精簡版(對runStrategy之訂單)與完整版
-                    let smS = calcOrdersSummarySimple(ott, 1000, r.orders, ts, te, bt)
+                    let smS = calcOrdersSummarySimple(1000, r.orders, ts, te, bt)
                     for (let k of keysSimple) {
                         assert.strictEqual(smS[k], r.summary[k], `simple ${k}`)
                     }
 
                     //快速評估(settings帶bt)
-                    let sess = buildStrategyFastSession(ott, { arrOhlc: cs.arrOhlc, mode: cs.mode, serieses: cs.serieses })
+                    let sess = buildStrategyFastSession({ arrOhlc: cs.arrOhlc, mode: cs.mode, serieses: cs.serieses })
                     let smF = sess.evaluate({ conds: cs.conds, tp: cs.tp, sl: cs.sl, settings: { uIni: 1000, uTrade: 100, rFee: 0.0005, ...bt } })
                     for (let k of keysSimple) {
                         assert.strictEqual(smF[k], r.summary[k], `fast ${k}`)
@@ -400,7 +400,7 @@ describe('timeBasis與intervalSec', function() {
                         let csB = { ...cs, tp: tpsl / 100, sl: tpsl / 100 }
                         let rB = await runStrategy(ott, mkStrategy(csB, bt), mkFgs(csB))
                         let orders = loadKLinesTpSl(fpJson).ordersFromBars(cs.mode, tpsl, rB.orders.map((o) => o.timeStart), { uTrade: 100, uIni: 1000, rFee: 0.0005 })
-                        let smB = calcOrdersSummarySimple(ott, 1000, orders, ts, te, bt)
+                        let smB = calcOrdersSummarySimple(1000, orders, ts, te, bt)
                         for (let k of keysSimple) {
                             assert.strictEqual(smB[k], rB.summary[k], `ordersFromBars ${k}`)
                         }
@@ -423,7 +423,7 @@ describe('timeBasis與intervalSec', function() {
             let ts = r.summary.timeOhlcStart
             let te = r.summary.timeOhlcEnd
             let clone = () => JSON.parse(JSON.stringify(r.orders))
-            let ref = calcOrdersSummary(ott, 1000, calcOrdersRatio(ott, clone(), bt), ts, te, bt)
+            let ref = calcOrdersSummary(1000, calcOrdersRatio(ott, clone(), bt), ts, te, bt)
             let smC = omitTime(await calcSummary(ott, 1000, clone(), ts, te, bt))
             let { timeOhlcStart, timeOhlcEnd, uIni, ...smCRest } = smC
             assert.deepStrictEqual(smCRest, ref)
@@ -496,7 +496,7 @@ describe('timeBasis與intervalSec', function() {
         let msgOf = (pre, m) => `invalid ${pre}.${m.replace('#', pre)}`
 
         it('runStrategy(reject, 未呼叫funGetSeries)、快速評估(throw)', async function() {
-            let sess = buildStrategyFastSession(ott, { arrOhlc: cs.arrOhlc, mode: cs.mode, serieses: cs.serieses })
+            let sess = buildStrategyFastSession({ arrOhlc: cs.arrOhlc, mode: cs.mode, serieses: cs.serieses })
             for (let [bt, m] of bads) {
                 let counter = { n: 0 }
                 await assert.rejects(runStrategy(ott, mkStrategy(cs, bt), mkFgs(cs, counter)), { message: msgOf('settings', m) })
@@ -516,8 +516,8 @@ describe('timeBasis與intervalSec', function() {
                 })
                 let snap = JSON.stringify(orders)
                 assert.throws(() => calcOrdersRatio(ott, orders, bt), { message: msgOf('opt', m) })
-                assert.throws(() => calcOrdersSummary(ott, 1000, orders, ts, te, bt), { message: msgOf('opt', m) })
-                assert.throws(() => calcOrdersSummarySimple(ott, 1000, orders, ts, te, bt), { message: msgOf('opt', m) })
+                assert.throws(() => calcOrdersSummary(1000, orders, ts, te, bt), { message: msgOf('opt', m) })
+                assert.throws(() => calcOrdersSummarySimple(1000, orders, ts, te, bt), { message: msgOf('opt', m) })
                 await assert.rejects(calcSummary(ott, 1000, orders, ts, te, bt), { message: msgOf('opt', m) })
                 assert.strictEqual(JSON.stringify(orders), snap)
             }
@@ -591,6 +591,73 @@ describe('timeBasis與intervalSec', function() {
             assert.strictEqual(s.numTrade, 1)
             let sd = await runCase('ddef', 86400, 3, 0, null, {})
             assert.strictEqual(sd.btDays, 2)
+        })
+
+        //R-DATE-03: 兩時刻之差以wsemi getTimeDiff計(不帶時差者為牆鐘差), 無效或一帶一不帶時差即reject(先於讀取數據)
+        let runCaseTimes = async (name, times, ts, te, opt, corrupt = false) => {
+            let fd = path.resolve(fdTmp, `close-${name}`)
+            let fdOhlc = path.resolve(fd, 'data-ohlc')
+            let fdParam = path.resolve(fd, 'data-param')
+            fs.mkdirSync(fdOhlc, { recursive: true })
+            fs.mkdirSync(fdParam, { recursive: true })
+            let arrOhlc = times.map((t, i) => ({ time: t, Open: 100 + i, High: 103 + i * 1.1, Low: 97 + i * 0.9, Close: 101 + i * 1.05 }))
+            //corrupt, 數據檔寫成無法解析之JSON: 若檢查不先於讀取數據, 會以解析錯誤而非檢查之訊息reject
+            fs.writeFileSync(path.resolve(fdOhlc, 'btc.json'), corrupt ? '{not json' : JSON.stringify(arrOhlc), 'utf8')
+            let submit = [{ mode: 'long', timeStart: times[0], priceStart: 101, uTrade: 100, priceTakeProfit: 103.5, priceStopLoss: 90, timeEnd: '', priceEnd: '', modeResult: '', uFee: 0.05 }]
+            let fdTest = path.resolve(fd, 'result')
+            await closeAndSummaryOrders(ott, fdOhlc, fdParam, 1000, ts, te, 'btc', submit, fdTest, { writeReport: false, ...opt })
+            return { summary: JSON.parse(fs.readFileSync(path.resolve(fdTest, 'summary.json'), 'utf8')).summary, fdTest }
+        }
+
+        //times1974, 跨台北日光節約起始(1974-04-01之午夜不存在)之4hr牆鐘標籤, 1974-03-31T00:00:00至1974-04-02T00:00:00共13根
+        let times1974 = []
+        for (let i = 0; i <= 12; i++) {
+            let dd = 31 + Math.floor(i * 4 / 24)
+            let hh = (i * 4) % 24
+            times1974.push(dd <= 31 ? `1974-03-31T${String(hh).padStart(2, '0')}:00:00` : `1974-04-0${dd - 31}T${String(hh).padStart(2, '0')}:00:00`)
+        }
+
+        it('跨台北日光節約起始之區間以牆鐘差檢查: 給intervalSec(48小時為14400之倍數)與未給(28小時為4之倍數)皆通過(修前少1小時而reject)', async function() {
+            assert.strictEqual(times1974[0], '1974-03-31T00:00:00')
+            assert.strictEqual(times1974[6], '1974-04-01T00:00:00')
+            assert.strictEqual(times1974[12], '1974-04-02T00:00:00')
+            let r1 = await runCaseTimes('dst1', times1974, times1974[0], times1974[12], { intervalSec: 14400 })
+            assert.strictEqual(r1.summary.numTrade, 1)
+            assert.strictEqual(r1.summary.btDays, 2)
+            let r2 = await runCaseTimes('dst2', times1974, times1974[0], times1974[7], {})
+            assert.strictEqual(r2.summary.numTrade, 1)
+            assert.strictEqual(r2.summary.btDays, 1)
+            //未對齊者仍拒(牆鐘差47小時)
+            await assert.rejects(runCaseTimes('dst3', times1974, times1974[0], '1974-04-01T23:00:00', { intervalSec: 14400 }), { message: 'invalid timeOhlcEnd: must be timeOhlcStart plus a multiple of opt.intervalSec seconds' })
+        })
+
+        it('timeOhlcStart、timeOhlcEnd非不帶時差之秒時間字串(含不存在之日期)即reject, 先於讀取數據(以無法解析之數據檔驗證)且未建fdTest', async function() {
+            let times = buildTimes(4, { stepSec: 14400 })
+            let msgS = `invalid timeOhlcStart: must be a time string 'YYYY-MM-DDTHH:mm:ss'`
+            let msgE = `invalid timeOhlcEnd: must be a time string 'YYYY-MM-DDTHH:mm:ss'`
+            let cs = [
+                ['bad1', '2020-02-30T00:00:00', times[3], msgS], //修前進位為03-01而通過檢查
+                ['bad2', times[0], '2020-01-01T25:00:00', msgE],
+                ['bad3', 'abc', times[3], msgS], //修前以區間訊息拒絕
+                ['bad4', times[0], '2020-01-01 12:00:00', msgE],
+                ['bad5', times[0], '2020-01-01T12:00:00+08:00', msgE], //帶時差(讀取數據只收不帶時差之秒時間)
+                ['bad6', '2020-01-01T00:00:00Z', times[3], msgS],
+                ['bad7', '2020-01-01T00:00:00+08:00', '2020-01-01T08:00:00+08:00', msgS], //兩者皆帶時差
+                ['bad8', '', times[3], msgS], //修前為含輸入值之舊訊息
+                ['bad9', times[0], null, msgE],
+                ['bad10', '2020-01-01', times[3], msgS], //日時間
+                ['bad11', times[0], '2020-01-01T08:00:00.000', msgE], //毫秒時間
+                ['bad12', 'abc', 'def', msgS], //兩者皆無效: 先報起
+            ]
+            for (let [name, ts, te, msg] of cs) {
+                for (let opt of [{}, { intervalSec: 14400 }]) {
+                    let fdTest = path.resolve(fdTmp, `close-${name}-${opt.intervalSec || 0}`, 'result')
+                    await assert.rejects(runCaseTimes(`${name}-${opt.intervalSec || 0}`, times, ts, te, opt, true), { message: msg }, `${name} ${JSON.stringify(opt)}`)
+                    assert.strictEqual(fs.existsSync(fdTest), false, `${name} 未建fdTest`)
+                }
+            }
+            //對照: 有效之區間遇無法解析之數據檔則以其他訊息reject(證數據檔之毀損可被觀察)
+            await assert.rejects(runCaseTimes('badctl', times, times[0], times[3], {}, true), (err) => !err.message.startsWith('invalid timeOhlc'))
         })
 
     })

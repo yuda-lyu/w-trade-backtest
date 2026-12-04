@@ -3,8 +3,10 @@ import get from 'lodash-es/get.js'
 import size from 'lodash-es/size.js'
 import ispnum from 'wsemi/src/ispnum.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
+import istime from 'wsemi/src/istime.mjs'
 import isarr from 'wsemi/src/isarr.mjs'
 import cint from 'wsemi/src/cint.mjs'
+import getTimeDiff from 'wsemi/src/getTimeDiff.mjs'
 import fsIsFolder from 'wsemi/src/fsIsFolder.mjs'
 import fsWriteJson from 'wsemi/src/fsWriteJson.mjs'
 import WDataTdprovide from 'w-data-tdprovide/src/WDataTdprovide.mjs'
@@ -19,9 +21,10 @@ import { parseBarTime } from './barTime.mjs'
  *
  * 以w-data-tdprovide讀取fdOhlc與fdParam資料夾數據，依timeOhlcStart至timeOhlcEnd範圍取keyOhlc之K線序列
  * 經calcOrders結算ordersSubmit與calcSummary統計後，輸出orders.json、summary.json、report.html至fdTest資料夾
- * 區間檢查: 未給opt.intervalSec時timeOhlcStart至timeOhlcEnd之時數(截斷為整數小時)須為4之倍數；給opt.intervalSec時兩者相差之毫秒數須為opt.intervalSec×1000之整數倍(1小時、日線等任何週期；不檢查與K線資料之實際間距)，不合即reject(訊息為`invalid timeOhlcEnd: must be timeOhlcStart plus a multiple of 4 hours`或`… of opt.intervalSec seconds`)
+ * timeOhlcStart與timeOhlcEnd須為不帶時差之秒時間字串'YYYY-MM-DDTHH:mm:ss'(wsemi istime，日期須存在；同w-data-tdprovide讀取數據所收之寫法)，否則reject(訊息為`invalid timeOhlcStart: must be a time string 'YYYY-MM-DDTHH:mm:ss'`或timeOhlcEnd)
+ * 區間檢查: 兩時刻之差以wsemi getTimeDiff計(牆鐘差，每日固定86400秒、不受時區之日光節約影響)；未給opt.intervalSec時timeOhlcStart至timeOhlcEnd之時數(截斷為整數小時)須為4之倍數；給opt.intervalSec時兩者相差之毫秒數須為opt.intervalSec×1000之整數倍(1小時、日線等任何週期；不檢查與K線資料之實際間距)，不合即reject(訊息為`invalid timeOhlcEnd: must be timeOhlcStart plus a multiple of 4 hours`或`… of opt.intervalSec seconds`)
  * opt.intervalSec與opt.timeBasis另交給calcSummary(timeBasis為'span'時dayHold、btDays及其衍生欄位改依每根時長計，見calcOrdersRatio與calcOrdersSummary；此時timeOhlcEnd須為末根K線之開盤時刻，傳入窗之結束時刻會多算一根)；未給或'open'時摘要不變，只給opt.intervalSec亦不變
- * fdOhlc或fdParam非資料夾、uIni非正數、timeOhlcStart或timeOhlcEnd非有效字串或區間檢查不合、opt.intervalSec給了而非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis給了而非'open'或'span'、timeBasis為'span'而未給opt.intervalSec時reject，且先於讀取數據與寫檔
+ * fdOhlc或fdParam非資料夾、uIni非正數、timeOhlcStart或timeOhlcEnd非秒時間字串或區間檢查不合、opt.intervalSec給了而非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis給了而非'open'或'span'、timeBasis為'span'而未給opt.intervalSec時reject，且先於讀取數據與寫檔
  *
  * Unit Test: {@link https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs Github}
  * @function
@@ -88,11 +91,12 @@ let closeAndSummaryOrders = async (ott, fdOhlc, fdParam, uIni, timeOhlcStart, ti
     if (!ispnum(uIni)) {
         throw new Error(`uIni[${uIni}] is not a positive number`)
     }
-    if (!isestr(timeOhlcStart)) {
-        throw new Error(`invalid timeOhlcStart[${timeOhlcStart}]`)
+    //timeOhlcStart, timeOhlcEnd, 不帶時差之秒時間(同w-data-tdprovide所收), 檢查之值即區間檢查與讀取數據所用之值
+    if (!istime(timeOhlcStart)) {
+        throw new Error(`invalid timeOhlcStart: must be a time string 'YYYY-MM-DDTHH:mm:ss'`)
     }
-    if (!isestr(timeOhlcEnd)) {
-        throw new Error(`invalid timeOhlcEnd[${timeOhlcEnd}]`)
+    if (!istime(timeOhlcEnd)) {
+        throw new Error(`invalid timeOhlcEnd: must be a time string 'YYYY-MM-DDTHH:mm:ss'`)
     }
     if (!isestr(keyOhlc)) {
         throw new Error(`invalid keyOhlc[${keyOhlc}]`)
@@ -113,20 +117,19 @@ let closeAndSummaryOrders = async (ott, fdOhlc, fdParam, uIni, timeOhlcStart, ti
 
     let wdp = WDataTdprovide(fdOhlc, fdParam)
 
-    //ts, te
-    let ts = ott(timeOhlcStart)
-    let te = ott(timeOhlcEnd)
+    //msDiff, 兩時刻之差(毫秒; 兩者皆為不帶時差之秒時間, 為牆鐘差)
+    let msDiff = getTimeDiff(timeOhlcStart, timeOhlcEnd, 'milliseconds')
 
     //區間檢查, 給intervalSec時兩時刻相差之毫秒數須為每根時長之整數倍, 未給時維持現行(截斷之時數須為4之倍數)
     if (bt.intervalSec !== null) {
-        if ((te.valueOf() - ts.valueOf()) % (bt.intervalSec * 1000) !== 0) {
+        if (msDiff % (bt.intervalSec * 1000) !== 0) {
             throw new Error(`invalid timeOhlcEnd: must be timeOhlcStart plus a multiple of opt.intervalSec seconds`)
         }
     }
     else {
 
-        //td
-        let td = te.diff(ts, 'hour')
+        //td, 時數(截斷為整數小時)
+        let td = Math.trunc(msDiff / 3600000)
         // console.log('td', td)
 
         //m

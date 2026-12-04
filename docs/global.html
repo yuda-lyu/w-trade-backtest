@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#buildBaseUnitNotional">buildBaseUnitNotional</a></li><li><a href="global.html#buildKLinesTpSl">buildKLinesTpSl</a></li><li><a href="global.html#buildStrategyFastSession">buildStrategyFastSession</a></li><li><a href="global.html#calcBaseUnitQuantity">calcBaseUnitQuantity</a></li><li><a href="global.html#calcBtDays">calcBtDays</a></li><li><a href="global.html#calcDayHoldOpen">calcDayHoldOpen</a></li><li><a href="global.html#calcDayHoldSpan">calcDayHoldSpan</a></li><li><a href="global.html#calcOrders">calcOrders</a></li><li><a href="global.html#calcOrdersRatio">calcOrdersRatio</a></li><li><a href="global.html#calcOrdersSummary">calcOrdersSummary</a></li><li><a href="global.html#calcOrdersSummarySimple">calcOrdersSummarySimple</a></li><li><a href="global.html#calcSummary">calcSummary</a></li><li><a href="global.html#closeAndSummaryOrders">closeAndSummaryOrders</a></li><li><a href="global.html#genKLinesTpSl">genKLinesTpSl</a></li><li><a href="global.html#genReport">genReport</a></li><li><a href="global.html#genReportCore">genReportCore</a></li><li><a href="global.html#loadKLinesTpSl">loadKLinesTpSl</a></li><li><a href="global.html#parseBarTime">parseBarTime</a></li><li><a href="global.html#parseNum">parseNum</a></li><li><a href="global.html#parseSettingsNum">parseSettingsNum</a></li><li><a href="global.html#runStrategies">runStrategies</a></li><li><a href="global.html#runStrategiesAndBacktest">runStrategiesAndBacktest</a></li><li><a href="global.html#runStrategy">runStrategy</a></li><li><a href="global.html#settleOrderPnl">settleOrderPnl</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#buildBaseUnitNotional">buildBaseUnitNotional</a></li><li><a href="global.html#buildKLinesTpSl">buildKLinesTpSl</a></li><li><a href="global.html#buildOtt">buildOtt</a></li><li><a href="global.html#buildStrategyFastSession">buildStrategyFastSession</a></li><li><a href="global.html#calcBaseUnitQuantity">calcBaseUnitQuantity</a></li><li><a href="global.html#calcBtDays">calcBtDays</a></li><li><a href="global.html#calcDayHoldOpen">calcDayHoldOpen</a></li><li><a href="global.html#calcDayHoldSpan">calcDayHoldSpan</a></li><li><a href="global.html#calcOrders">calcOrders</a></li><li><a href="global.html#calcOrdersRatio">calcOrdersRatio</a></li><li><a href="global.html#calcOrdersSummary">calcOrdersSummary</a></li><li><a href="global.html#calcOrdersSummarySimple">calcOrdersSummarySimple</a></li><li><a href="global.html#calcSummary">calcSummary</a></li><li><a href="global.html#closeAndSummaryOrders">closeAndSummaryOrders</a></li><li><a href="global.html#genKLinesTpSl">genKLinesTpSl</a></li><li><a href="global.html#genReport">genReport</a></li><li><a href="global.html#genReportCore">genReportCore</a></li><li><a href="global.html#loadKLinesTpSl">loadKLinesTpSl</a></li><li><a href="global.html#ott">ott</a></li><li><a href="global.html#parseBarTime">parseBarTime</a></li><li><a href="global.html#parseNum">parseNum</a></li><li><a href="global.html#parseSettingsNum">parseSettingsNum</a></li><li><a href="global.html#runStrategies">runStrategies</a></li><li><a href="global.html#runStrategiesAndBacktest">runStrategiesAndBacktest</a></li><li><a href="global.html#runStrategy">runStrategy</a></li><li><a href="global.html#settleOrderPnl">settleOrderPnl</a></li></ul>
     
 </nav>
 
@@ -915,7 +915,194 @@ console.log(r.bars['2020-01-01T12:00:00'])
 
     
 
-    <h4 class="name" id="buildStrategyFastSession"><span class="type-signature"></span>buildStrategyFastSession<span class="signature">(ott, opt)</span><span class="type-signature"> &rarr; {Object}</span></h4>
+    <h4 class="name" id="buildOtt"><span class="type-signature"></span>buildOtt<span class="signature">(timeZone)</span><span class="type-signature"> &rarr; {function}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>建立指定時區之時間函數(同ott之規則，目標時區可指定)，回傳之函數以輸入回傳該時區之dayjs時間物件</p>
+<p>timeZone須為IANA時區名稱字串(如'Asia/Taipei'、'America/New_York'、'Europe/London'、'UTC')，以wsemi datems2strTZ檢測(即執行環境之Intl所接受者，同wsemi date2strTZ、time2msTZ；Intl另接受之寫法如大小寫不同之名稱、'+08:00'之固定偏移亦可用，依該Intl)，否則throw(含空字串、前後帶空白、非字串；訊息為<code>invalid timeZone: must be an IANA time zone string</code>，不含輸入值)；本套件之ott即buildOtt('Asia/Taipei')</p>
+<p>回傳之函數之input之解讀(與主機時區無關):</p>
+<ol>
+<li>undefined或null為現在</li>
+<li>帶時差之秒或毫秒時間字串('Z'或'±HH:mm'，同wsemi istimeTZ、istimemsTZ)依其所示之時刻</li>
+<li>不帶時差之日、秒或毫秒時間字串('YYYY-MM-DD'視為00:00:00，同wsemi isday、istime、istimems)為目標時區之牆鐘時刻(wsemi time2msTZ)：日光節約開始之空窗以空窗前之偏移解讀(往後推移空窗之長度，如America/New_York之2026-03-08T02:30:00得03:30:00-04:00)，結束時之重疊取較早之時刻(如America/New_York之2026-11-01T01:30:00得-04:00)</li>
+<li>數字為epoch毫秒，Date物件(以內部槽判定)與dayjs物件(以dayjs之物件標記判定，含他份dayjs所建者)取其時刻；dayjs物件之valueOf拋錯或非數字者無效</li>
+<li>其餘皆無效(不存在之日期、其他寫法之字串、無效之偏移、NaN、Infinity、無效之Date、布林、物件、陣列等)，回傳無效之dayjs物件(isValid()為false、format()為'Invalid Date'、valueOf()為NaN)；目標時區之牆鐘之年份超出0000~9999者亦同</li>
+</ol>
+<p>回傳之物件為目標時區之牆鐘與偏移(wsemi datems2strTZ；偏移含秒者如1900年前後之地方平時取最接近之整分，欄位依之換算，與所給之牆鐘差數十秒內)：format()之欄位與'Z'、valueOf()、toDate()、utc()不受主機時區影響，年份0000~0099不對映為1900~1999；兩個同為偏移模式(或同為UTC模式)之物件之間之diff()亦不受主機時區影響(下列限制除外；毫秒、秒、分、時為時刻差；日、週依dayjs扣除兩者偏移之差，即牆鐘差；月、季、年依dayjs以月份錨點推算：以兩者中日欄不小於另一者之物件加整月數取錨點，錨點沿用該物件之偏移，兩者偏移不同(跨目標時區之日光節約切換)而牆鐘相近者可差1，如America/New_York之2026-01-15T12:00:00對2026-07-15T12:00:00之月之diff為-5)
+偏移為0之時刻(如'UTC'、'Europe/London'之冬令)回傳dayjs之UTC模式之物件(同dayjs timezone外掛；dayjs之偏移模式不收0)：其本身與其後之運算皆不受主機時區影響，但與偏移非0之物件(如'Europe/London'之夏令)之間之diff之日、週、月、季、年依dayjs改以主機時區計(utc模式不同)
+限制(dayjs以本機Date承載牆鐘，以dayjs之方法運算): 其後之運算(add、subtract、startOf、endOf、clone、set等)產生之新物件沿用原物件之偏移(不依目標時區之實際偏移重算：跨目標時區之日光節約切換者，如America/New_York之1月之物件加6個月，偏移仍為-05:00；須正確之偏移時以其valueOf再經本函數)；跨主機時區之日光節約切換之時、分、秒加減與落在主機時區之空窗者，欄位與valueOf偏移(主機時區與目標時區相同者亦然，如二者皆為America/New_York時2026-03-07T12:00:00加24小時偏1小時；startOf等之結果落在主機時區之空窗者同)；目標時區之牆鐘落在主機時區之空窗、或主機時區於該時之偏移含秒(地方平時)者，其新物件之欄位為主機推移後之牆鐘(往後推移不足一個空窗或1分，不倒退)而valueOf不隨之推移(兩者可差至一個空窗，如Pacific/Apia主機時America/New_York之2011-12-30T12:00:00加1日，欄位為2012-01-01而valueOf為2011-12-31)；月、季、年之diff其月份錨點落在主機時區之空窗、或主機時區於該時之偏移含秒者偏移(如Europe/Paris主機時America/New_York之1911-02-15T12:00:00對1911-03-15T12:00:00之月之diff為0，他主機為-1)；diff()之對象與本物件之utc模式不同(如Date、字串、utc()之物件)時依dayjs改以主機時區計；年份0000~0099：startOf、endOf依dayjs對映為1900~1999(UTC模式之物件之日以下之單位除外)，set('month')與月之加減之月底依1900~1999年判定(如0000-02-29經set('month', 1)得0000-02-28)，其餘之加減與set不對映；offsetName()為主機時區之名稱</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="ott.mjs.html">ott.mjs</a>, <a href="ott.mjs.html#line166">line 166</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-examples">Example</h5>
+    
+    <pre class="prettyprint"><code>let ottNy = buildOtt('America/New_York')
+
+console.log(ottNy('2026-01-15T12:00:00').format('YYYY-MM-DDTHH:mm:ssZ'))
+// => '2026-01-15T12:00:00-05:00'
+
+console.log(ottNy('2026-07-15T12:00:00').valueOf())
+// => 1784131200000
+
+console.log(ottNy('2026-03-08T02:30:00').format('YYYY-MM-DDTHH:mm:ssZ'))
+// => '2026-03-08T03:30:00-04:00'
+
+console.log(buildOtt('Europe/London')('2026-01-15T12:00:00Z').format('YYYY-MM-DDTHH:mm:ssZ'))
+// => '2026-01-15T12:00:00+00:00'</code></pre>
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>timeZone</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">String</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入IANA時區名稱字串，例如'Asia/Taipei'</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳時間函數，輸入時間(時間字串、epoch毫秒數字、Date物件或dayjs物件，未給為現在)回傳dayjs時間物件</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">function</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
+
+        
+            
+
+    
+
+    <h4 class="name" id="buildStrategyFastSession"><span class="type-signature"></span>buildStrategyFastSession<span class="signature">(opt)</span><span class="type-signature"> &rarr; {Object}</span></h4>
 
     
 
@@ -929,7 +1116,7 @@ console.log(r.bars['2020-01-01T12:00:00'])
 <p>建置期一次攤提runStrategy每次呼叫都要重建的不變量: 各因子{time,param}序列轉為K棒對位Float64Array(缺值填NaN)、各(tp,sl)組合之first-touch預算表(genKLinesTpSl，惰性建置+Map快取)
 評估期單迴圈逐棒判斷conds觸發並沿calcOrders同式結算(settleOrderPnl)，摘要直接以calcOrdersSummarySimple計算，與官方全鏈(runStrategy→calcOrders→calcOrdersSummary)對應欄位嚴格相等
 觸發語義與runStrategy等價: 任一cond序列於該棒缺值(NaN)即整棒跳過(等同僅於全部cond序列皆有值之共同時間點判斷)、'and'組須全真且'or'組至少一真、sym為'&gt;'比大於否則比小於
-序列param須為有限數值，缺值以該時間點不存在表示; opt.mode非'long'或'short'、arrOhlc或serieses無效時throw; evaluate之conds非有效陣列(含空陣列, 同runStrategy)或cond.key不在serieses時throw
+序列param須為有限數值，缺值以該時間點不存在表示; opt未給(undefined)視為{}(其後依欄位檢測)，給了而非一般物件(wsemi isPlainObj；含null、陣列、函數、類別實例)時throw(訊息為<code>invalid opt: must be an object</code>；1.1.70以前之簽章為buildStrategyFastSession(ott, opt)，舊呼叫之第一參數為函數亦以此訊息throw，不靜默錯位); opt.mode非'long'或'short'、arrOhlc或serieses無效時throw; evaluate之conds非有效陣列(含空陣列, 同runStrategy)或cond.key不在serieses時throw
 evaluate之settings給unit({rule,buffer,units}，見calcBaseUnitQuantity)時，各單之uTrade改為依基礎單位之名義(units×q0(進場價)×進場價，不使用settings.uTrade)、uFee為rFee×該單uTrade，與runStrategy之settings.unit同義；未給(undefined或null)unit時行為與輸出不變；unit給了而無效(不是物件、rule之stepSize與minQty與minNotional非正數、buffer非非負數、units非正整數，數字字串視同數字)時throw，且先於任何進場；最大持倉名義(uTradeAllMax)是否超過settings.uIni不檢，由呼叫端以摘要自行比較
 evaluate之settings之數值欄(uIni、uTrade為正數，rFee為非負數)與input之tp、sl(正數)及opt.tpsls之{tp,sl}收數字或數字字串並轉為Number(與runStrategy同一檢測函數，其後只用轉換值，給數字字串與給數字之摘要與訂單逐位相同)；給了(非undefined與null)而無效即throw、不改用預設(訊息如<code>invalid settings.uIni: must be a positive number</code>、<code>invalid tp: must be a positive number</code>、<code>invalid opt.tpsls[索引].tp: must be a positive number</code>，不含輸入值)，且先於任何進場；settings之uIni、uTrade、rFee未給(undefined或null)取預設；未給之tp或sl仍由genKLinesTpSl throw；settings給unit時不使用uTrade，不檢；settings之rTakeProfit與rStopLoss於evaluate不使用(以input.tp與input.sl為準)，不檢
 evaluate之settings給intervalSec(每根K線之秒數)與timeBasis(時間口徑)時原樣交給calcOrdersSummarySimple，與runStrategy之settings同義：timeBasis為'span'(須同時給intervalSec)時btDays計至末根收盤，btYears與等效年化隨之改變；未給或'open'時行為與輸出不變，只給intervalSec亦不變；不檢查intervalSec與K線之實際間距(不符時'span'之btDays失真)；intervalSec給了而非60之倍數之正整數或大於31536000(數字或整數字串)、timeBasis給了而非'open'或'span'、timeBasis為'span'而未給intervalSec時throw，且先於任何進場</p>
@@ -1004,7 +1191,7 @@ let arrSig = [
     { time: '2020-01-01T20:00:00', param: 0 },
 ]
 
-let session = buildStrategyFastSession(ott, {
+let session = buildStrategyFastSession({
     arrOhlc,
     mode: 'long',
     serieses: { sig: arrSig },
@@ -1043,30 +1230,6 @@ console.log(sm.numTrade, sm.rWin, sm.uEquityFinal)
     </thead>
 
     <tbody>
-    
-
-        <tr>
-            
-                <td class="name"><code>ott</code></td>
-            
-
-            <td class="type">
-            
-                
-<span class="param-type">function</span>
-
-
-
-            
-            </td>
-
-            
-
-            
-
-            <td class="description last"><p>輸入時區時間函數，傳入時間字串回傳dayjs時間物件(可用src/ott.mjs或自行以dayjs包裝)</p></td>
-        </tr>
-
     
 
         <tr>
@@ -1713,7 +1876,7 @@ console.log(calcBaseUnitQuantity('2001', { stepSize: '0.001', minQty: '0.001', m
 
     
 
-    <h4 class="name" id="calcBtDays"><span class="type-signature"></span>calcBtDays<span class="signature">(ott, timeOhlcStart, timeOhlcEnd, bt)</span><span class="type-signature"> &rarr; {Number}</span></h4>
+    <h4 class="name" id="calcBtDays"><span class="type-signature"></span>calcBtDays<span class="signature">(timeOhlcStart, timeOhlcEnd, bt)</span><span class="type-signature"> &rarr; {Number}</span></h4>
 
     
 
@@ -1724,14 +1887,16 @@ console.log(calcBaseUnitQuantity('2001', { stepSize: '0.001', minQty: '0.001', m
     
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>計算回測天數btDays(內部用, 不入聚合入口與文件)；calcOrdersSummary與calcOrdersSummarySimple共用，使兩者之btDays逐位相同</p>
-<p>bt.timeBasis為'open'時為首根與末根開盤時刻標籤之日差(dayjs之diff以'day'截斷，現行)；為'span'時計至末根收盤(末根開盤加bt.intervalSec秒)，即首根開盤至末根收盤之整日數(截斷)
-'span'時timeOhlcEnd須為末根K線之開盤時刻(若傳入窗之結束時刻而非末根開盤，會多算一根)；不足1日之窗為0(年化與等效年化為0)</p></li></ul></dd>
+<p>bt.timeBasis為'open'時為首根與末根開盤時刻標籤之日差(截斷)；為'span'時計至末根收盤(末根開盤加bt.intervalSec秒)，即首根開盤至末根收盤之整日數(截斷)
+日差以wsemi getTimeDiff計兩標籤之差：不帶時差之標籤為牆鐘差(每日固定86400秒，不受時區之日光節約影響，如Asia/Taipei之1974-04-01至04-02為1日)，帶時差者為時刻差；任一無效或一帶一不帶時差回傳NaN；不經ott
+'span'時timeOhlcEnd須為末根K線之開盤時刻(若傳入窗之結束時刻而非末根開盤，會多算一根)；不足1日之窗為0(年化與等效年化為0)
+1.1.70以前之簽章為calcBtDays(ott, timeOhlcStart, timeOhlcEnd, bt)：以舊簽章呼叫(第一參數為函數且給4個實參)即throw(訊息為<code>invalid timeOhlcStart: must be a time string</code>)，不靜默錯位；新簽章(3個實參)之第一參數為函數者同其他非時間字串回傳NaN(calcOrdersSummarySimple之無效時間契約不變)</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="barTime.mjs.html">barTime.mjs</a>, <a href="barTime.mjs.html#line83">line 83</a>
+        <a href="barTime.mjs.html">barTime.mjs</a>, <a href="barTime.mjs.html#line85">line 85</a>
     </li></ul></dd>
     
 
@@ -1778,7 +1943,7 @@ console.log(calcBaseUnitQuantity('2001', { stepSize: '0.001', minQty: '0.001', m
 
     <h5 class="h5-examples">Example</h5>
     
-    <pre class="prettyprint"><code>console.log(calcBtDays(ott, '2022-07-01T00:00:00', '2025-04-08T00:00:00', { intervalSec: 86400, timeBasis: 'span' }))
+    <pre class="prettyprint"><code>console.log(calcBtDays('2022-07-01T00:00:00', '2025-04-08T00:00:00', { intervalSec: 86400, timeBasis: 'span' }))
 // => 1013</code></pre>
 
 
@@ -1805,30 +1970,6 @@ console.log(calcBaseUnitQuantity('2001', { stepSize: '0.001', minQty: '0.001', m
     </thead>
 
     <tbody>
-    
-
-        <tr>
-            
-                <td class="name"><code>ott</code></td>
-            
-
-            <td class="type">
-            
-                
-<span class="param-type">function</span>
-
-
-
-            
-            </td>
-
-            
-
-            
-
-            <td class="description last"><p>輸入時區時間函數</p></td>
-        </tr>
-
     
 
         <tr>
@@ -1924,7 +2065,7 @@ console.log(calcBaseUnitQuantity('2001', { stepSize: '0.001', minQty: '0.001', m
 
         
 <div class="param-desc">
-    <p>回傳回測天數</p>
+    <p>回傳回測天數，任一時刻無效時回傳NaN</p>
 </div>
 
 
@@ -1962,15 +2103,15 @@ console.log(calcBaseUnitQuantity('2001', { stepSize: '0.001', minQty: '0.001', m
     
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>計算timeBasis為'open'時之持倉天數(內部用, 不入聚合入口與文件)</p>
-<p>起訖日為ott所給時間物件之日字串('YYYY-MM-DD')，持倉天數為起日至訖日之日數(頭尾皆含，以wsemi getTimeBetween取日序列，起訖同日為1)
+<p>起訖日為ott所給時間物件之日字串('YYYY-MM-DD')，持倉天數為起日至訖日之日數(頭尾皆含，即wsemi getDayDiff之曆日差+1，起訖同日為1)
 日數以日曆欄位計，不受時區之日光節約影響(以dayjs之diff計時，起日為午夜不存在之日者少算1日，如Asia/Taipei之1974-04-01)
-訖日早於起日時回傳負向之日差+1(日差-1為0)；任一時刻取不到有效日字串時回傳NaN</p></li></ul></dd>
+訖日早於起日時回傳負向之日差+1(日差-1為0)；任一時刻取不到有效日字串(年份0000~9999之有效日)時回傳NaN</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="barTime.mjs.html">barTime.mjs</a>, <a href="barTime.mjs.html#line131">line 131</a>
+        <a href="barTime.mjs.html">barTime.mjs</a>, <a href="barTime.mjs.html#line158">line 158</a>
     </li></ul></dd>
     
 
@@ -2166,7 +2307,7 @@ console.log(calcBaseUnitQuantity('2001', { stepSize: '0.001', minQty: '0.001', m
 
     
 
-    <h4 class="name" id="calcDayHoldSpan"><span class="type-signature"></span>calcDayHoldSpan<span class="signature">(ott, timeStart, timeEnd)</span><span class="type-signature"> &rarr; {Number}</span></h4>
+    <h4 class="name" id="calcDayHoldSpan"><span class="type-signature"></span>calcDayHoldSpan<span class="signature">(timeStart, timeEnd)</span><span class="type-signature"> &rarr; {Number}</span></h4>
 
     
 
@@ -2177,14 +2318,16 @@ console.log(calcBaseUnitQuantity('2001', { stepSize: '0.001', minQty: '0.001', m
     
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>計算timeBasis為'span'時之持倉天數(內部用, 不入聚合入口與文件)</p>
-<p>進場於進場棒收盤(timeStart加每根時長)、出場至遲於出場棒收盤(timeEnd加每根時長)，兩者之差等於兩開盤時刻標籤之差；以日計(dayjs之diff以'day'取小數)、無條件進位、至少1日
-為經過之時長而非根數: 日線無缺根時持k根即k日，有缺根時為經過之日數</p></li></ul></dd>
+<p>進場於進場棒收盤(timeStart加每根時長)、出場至遲於出場棒收盤(timeEnd加每根時長)，兩者之差等於兩開盤時刻標籤之差；以日計(取小數)、無條件進位、至少1日
+為經過之時長而非根數: 日線無缺根時持k根即k日，有缺根時為經過之日數
+兩標籤之差以wsemi getTimeDiff計：不帶時差之標籤為牆鐘差(每日固定86400秒，不受時區之日光節約影響，如Asia/Taipei之1974-03-31至04-01為1日)，帶時差者為時刻差；任一無效或一帶一不帶時差回傳NaN；不經ott
+1.1.70以前之簽章為calcDayHoldSpan(ott, timeStart, timeEnd)：以舊簽章呼叫(第一參數為函數且給3個實參)即throw(訊息為<code>invalid timeStart: must be a time string</code>)，不靜默錯位；新簽章(2個實參)之第一參數為函數者同其他非時間字串回傳NaN(calcOrdersRatio之無效時間契約不變)</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="barTime.mjs.html">barTime.mjs</a>, <a href="barTime.mjs.html#line108">line 108</a>
+        <a href="barTime.mjs.html">barTime.mjs</a>, <a href="barTime.mjs.html#line125">line 125</a>
     </li></ul></dd>
     
 
@@ -2231,7 +2374,7 @@ console.log(calcBaseUnitQuantity('2001', { stepSize: '0.001', minQty: '0.001', m
 
     <h5 class="h5-examples">Example</h5>
     
-    <pre class="prettyprint"><code>console.log(calcDayHoldSpan(ott, '2022-07-01T20:00:00', '2022-07-02T00:00:00'))
+    <pre class="prettyprint"><code>console.log(calcDayHoldSpan('2022-07-01T20:00:00', '2022-07-02T00:00:00'))
 // => 1</code></pre>
 
 
@@ -2258,30 +2401,6 @@ console.log(calcBaseUnitQuantity('2001', { stepSize: '0.001', minQty: '0.001', m
     </thead>
 
     <tbody>
-    
-
-        <tr>
-            
-                <td class="name"><code>ott</code></td>
-            
-
-            <td class="type">
-            
-                
-<span class="param-type">function</span>
-
-
-
-            
-            </td>
-
-            
-
-            
-
-            <td class="description last"><p>輸入時區時間函數</p></td>
-        </tr>
-
     
 
         <tr>
@@ -2353,7 +2472,7 @@ console.log(calcBaseUnitQuantity('2001', { stepSize: '0.001', minQty: '0.001', m
 
         
 <div class="param-desc">
-    <p>回傳持倉天數</p>
+    <p>回傳持倉天數，任一時刻無效時回傳NaN</p>
 </div>
 
 
@@ -3148,7 +3267,7 @@ console.log(ordersDay[0].dayHold, ordersDay[0].rProfitOrLossDay)
 
     
 
-    <h4 class="name" id="calcOrdersSummary"><span class="type-signature"></span>calcOrdersSummary<span class="signature">(ott, uIni, ordersAll, timeOhlcStart, timeOhlcEnd, opt<span class="signature-attributes">opt</span>)</span><span class="type-signature"> &rarr; {Object}</span></h4>
+    <h4 class="name" id="calcOrdersSummary"><span class="type-signature"></span>calcOrdersSummary<span class="signature">(uIni, ordersAll, timeOhlcStart, timeOhlcEnd, opt<span class="signature-attributes">opt</span>)</span><span class="type-signature"> &rarr; {Object}</span></h4>
 
     
 
@@ -3161,16 +3280,16 @@ console.log(ordersDay[0].dayHold, ordersDay[0].rProfitOrLossDay)
     <dd class="tag-description"><ul class="dummy"><li><p>統計全部訂單之回測摘要</p>
 <p>統計交易次數、勝率、最大回撤、最大持倉、夏普值、最終權益與各盈虧比例等欄位
 訂單需先經calcOrders結算(含uEquity)與calcOrdersRatio計算(含dayHold與rProfitOrLossDay，夏普值計算所需)
-btDays為timeOhlcStart至timeOhlcEnd(首根與末根K線之開盤時刻)之日差(截斷為整數)，btYears為btDays/365，年化與等效年化以btYears換算；夏普值為dayHold加權之日盈虧比例平均除以加權標準差再乘sqrt(252)
+btDays為timeOhlcStart至timeOhlcEnd(首根與末根K線之開盤時刻)之日差(截斷為整數；以wsemi getTimeDiff計兩標籤之差，不帶時差者為牆鐘差、不受時區之日光節約影響，皆帶時差者為時刻差；timeOhlcStart或timeOhlcEnd非有效字串即throw，為有效字串而非日、秒、毫秒時間(含不存在之日期)或一帶一不帶時差者btDays為NaN)，btYears為btDays/365，年化與等效年化以btYears換算；夏普值為dayHold加權之日盈虧比例平均除以加權標準差再乘sqrt(252)
 opt.timeBasis為'span'(須同時給opt.intervalSec)時btDays計至末根收盤(timeOhlcEnd加opt.intervalSec秒)，btYears、年化、等效年化隨之改變；未給或'open'時不變，只給opt.intervalSec亦不變；夏普值之年化因子不隨之改變；'span'時timeOhlcEnd須為末根K線之開盤時刻(傳入窗之結束時刻會多算一根)；不檢查opt.intervalSec與K線之實際間距(不符時btDays失真)
-uIni非正數或timeOhlcStart、timeOhlcEnd非有效字串時throw；opt.intervalSec非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis非'open'或'span'、或為'span'而未給opt.intervalSec時throw</p>
+uIni非正數(wsemi ispnum)時throw(訊息為<code>invalid uIni: must be a positive number</code>；1.1.70以前之簽章為calcOrdersSummary(ott, uIni, …)，舊呼叫之第一參數為函數亦以此訊息throw，不靜默錯位)；timeOhlcStart、timeOhlcEnd非有效字串時throw；opt.intervalSec非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis非'open'或'span'、或為'span'而未給opt.intervalSec時throw</p>
 <p>Unit Test: <a href="https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs">Github</a></p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="calcOrdersSummary.mjs.html">calcOrdersSummary.mjs</a>, <a href="calcOrdersSummary.mjs.html#line82">line 82</a>
+        <a href="calcOrdersSummary.mjs.html">calcOrdersSummary.mjs</a>, <a href="calcOrdersSummary.mjs.html#line81">line 81</a>
     </li></ul></dd>
     
 
@@ -3237,7 +3356,7 @@ let ordersSubmit = [
 
 let orders = await calcOrders(arrOhlc, ordersSubmit, { uIni: 1000 })
 orders = calcOrdersRatio(ott, orders)
-let summary = calcOrdersSummary(ott, 1000, orders, '2020-01-01T00:00:00', '2020-01-01T20:00:00')
+let summary = calcOrdersSummary(1000, orders, '2020-01-01T00:00:00', '2020-01-01T20:00:00')
 console.log(summary)
 // => {
 //   btDays: 0,
@@ -3289,42 +3408,6 @@ console.log(summary)
     </thead>
 
     <tbody>
-    
-
-        <tr>
-            
-                <td class="name"><code>ott</code></td>
-            
-
-            <td class="type">
-            
-                
-<span class="param-type">function</span>
-
-
-
-            
-            </td>
-
-            
-                <td class="attributes">
-                
-
-                
-
-                
-                </td>
-            
-
-            
-                <td class="default">
-                
-                </td>
-            
-
-            <td class="description last"><p>輸入時區時間函數，傳入時間字串回傳dayjs時間物件(可用src/ott.mjs或自行以dayjs包裝)</p></td>
-        </tr>
-
     
 
         <tr>
@@ -3672,7 +3755,7 @@ console.log(summary)
 
     
 
-    <h4 class="name" id="calcOrdersSummarySimple"><span class="type-signature"></span>calcOrdersSummarySimple<span class="signature">(ott, uIni, ordersAll, timeOhlcStart, timeOhlcEnd, opt<span class="signature-attributes">opt</span>)</span><span class="type-signature"> &rarr; {Object}</span></h4>
+    <h4 class="name" id="calcOrdersSummarySimple"><span class="type-signature"></span>calcOrdersSummarySimple<span class="signature">(uIni, ordersAll, timeOhlcStart, timeOhlcEnd, opt<span class="signature-attributes">opt</span>)</span><span class="type-signature"> &rarr; {Object}</span></h4>
 
     
 
@@ -3686,7 +3769,9 @@ console.log(summary)
 <p>為calcOrdersSummary之精簡版，只算選股熱路徑所需欄位，純迴圈實作且不需先跑calcOrdersRatio
 對應欄位與完整版bit-exact: numTrade、numTradeFin、rWin、uTradeAllMax、rTradeAllMax、uEquityFinal、btDays、btYears、rEquivalentCumuProfitOrLossFinalNormYear(給相同之opt.intervalSec與opt.timeBasis時亦然)
 opt.timeBasis為'span'(須同時給opt.intervalSec)時btDays計至末根收盤(timeOhlcEnd加opt.intervalSec秒)，btYears與等效年化隨之改變(timeOhlcEnd須為末根K線之開盤時刻，傳入窗之結束時刻會多算一根；不檢查opt.intervalSec與K線之實際間距，不符時btDays失真)；未給或'open'時不變，只給opt.intervalSec亦不變
+uIni非正數(wsemi ispnum，同完整版)時throw(訊息為<code>invalid uIni: must be a positive number</code>；1.1.70以前之簽章為calcOrdersSummarySimple(ott, uIni, …)，舊呼叫之第一參數為函數亦以此訊息throw，不靜默錯位)
 opt.intervalSec非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis非'open'或'span'、或為'span'而未給opt.intervalSec時throw
+btDays以兩標籤之差計(同完整版，見calcOrdersSummary)
 不算drawdown、夏普值與累計曲線</p>
 <p>Unit Test: <a href="https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs">Github</a></p></li></ul></dd>
     
@@ -3694,7 +3779,7 @@ opt.intervalSec非60之倍數之正整數或大於31536000(數字或整數字串
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="calcOrdersSummarySimple.mjs.html">calcOrdersSummarySimple.mjs</a>, <a href="calcOrdersSummarySimple.mjs.html#line75">line 75</a>
+        <a href="calcOrdersSummarySimple.mjs.html">calcOrdersSummarySimple.mjs</a>, <a href="calcOrdersSummarySimple.mjs.html#line77">line 77</a>
     </li></ul></dd>
     
 
@@ -3760,7 +3845,7 @@ let ordersSubmit = [
 ]
 
 let orders = await calcOrders(arrOhlc, ordersSubmit, { uIni: 1000 })
-let summary = calcOrdersSummarySimple(ott, 1000, orders, '2020-01-01T00:00:00', '2020-01-01T20:00:00')
+let summary = calcOrdersSummarySimple(1000, orders, '2020-01-01T00:00:00', '2020-01-01T20:00:00')
 console.log(summary)
 // => {
 //   numTrade: 4,
@@ -3804,42 +3889,6 @@ console.log(summary)
     </thead>
 
     <tbody>
-    
-
-        <tr>
-            
-                <td class="name"><code>ott</code></td>
-            
-
-            <td class="type">
-            
-                
-<span class="param-type">function</span>
-
-
-
-            
-            </td>
-
-            
-                <td class="attributes">
-                
-
-                
-
-                
-                </td>
-            
-
-            
-                <td class="default">
-                
-                </td>
-            
-
-            <td class="description last"><p>輸入時區時間函數，傳入時間字串回傳dayjs時間物件(可用src/ott.mjs或自行以dayjs包裝)</p></td>
-        </tr>
-
     
 
         <tr>
@@ -4766,16 +4815,17 @@ console.log(summary)
     <dd class="tag-description"><ul class="dummy"><li><p>結算下單清單並輸出訂單、摘要與報告檔案</p>
 <p>以w-data-tdprovide讀取fdOhlc與fdParam資料夾數據，依timeOhlcStart至timeOhlcEnd範圍取keyOhlc之K線序列
 經calcOrders結算ordersSubmit與calcSummary統計後，輸出orders.json、summary.json、report.html至fdTest資料夾
-區間檢查: 未給opt.intervalSec時timeOhlcStart至timeOhlcEnd之時數(截斷為整數小時)須為4之倍數；給opt.intervalSec時兩者相差之毫秒數須為opt.intervalSec×1000之整數倍(1小時、日線等任何週期；不檢查與K線資料之實際間距)，不合即reject(訊息為<code>invalid timeOhlcEnd: must be timeOhlcStart plus a multiple of 4 hours</code>或<code>… of opt.intervalSec seconds</code>)
+timeOhlcStart與timeOhlcEnd須為不帶時差之秒時間字串'YYYY-MM-DDTHH:mm:ss'(wsemi istime，日期須存在；同w-data-tdprovide讀取數據所收之寫法)，否則reject(訊息為<code>invalid timeOhlcStart: must be a time string 'YYYY-MM-DDTHH:mm:ss'</code>或timeOhlcEnd)
+區間檢查: 兩時刻之差以wsemi getTimeDiff計(牆鐘差，每日固定86400秒、不受時區之日光節約影響)；未給opt.intervalSec時timeOhlcStart至timeOhlcEnd之時數(截斷為整數小時)須為4之倍數；給opt.intervalSec時兩者相差之毫秒數須為opt.intervalSec×1000之整數倍(1小時、日線等任何週期；不檢查與K線資料之實際間距)，不合即reject(訊息為<code>invalid timeOhlcEnd: must be timeOhlcStart plus a multiple of 4 hours</code>或<code>… of opt.intervalSec seconds</code>)
 opt.intervalSec與opt.timeBasis另交給calcSummary(timeBasis為'span'時dayHold、btDays及其衍生欄位改依每根時長計，見calcOrdersRatio與calcOrdersSummary；此時timeOhlcEnd須為末根K線之開盤時刻，傳入窗之結束時刻會多算一根)；未給或'open'時摘要不變，只給opt.intervalSec亦不變
-fdOhlc或fdParam非資料夾、uIni非正數、timeOhlcStart或timeOhlcEnd非有效字串或區間檢查不合、opt.intervalSec給了而非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis給了而非'open'或'span'、timeBasis為'span'而未給opt.intervalSec時reject，且先於讀取數據與寫檔</p>
+fdOhlc或fdParam非資料夾、uIni非正數、timeOhlcStart或timeOhlcEnd非秒時間字串或區間檢查不合、opt.intervalSec給了而非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis給了而非'open'或'span'、timeBasis為'span'而未給opt.intervalSec時reject，且先於讀取數據與寫檔</p>
 <p>Unit Test: <a href="https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs">Github</a></p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="closeAndSummaryOrders.mjs.html">closeAndSummaryOrders.mjs</a>, <a href="closeAndSummaryOrders.mjs.html#line80">line 80</a>
+        <a href="closeAndSummaryOrders.mjs.html">closeAndSummaryOrders.mjs</a>, <a href="closeAndSummaryOrders.mjs.html#line83">line 83</a>
     </li></ul></dd>
     
 
@@ -6894,6 +6944,201 @@ console.log(orders[0].priceStart, orders[0].priceEnd, orders[0].uProfitOrLoss, o
 
     
 
+    <h4 class="name" id="ott"><span class="type-signature"></span>ott<span class="signature">(input<span class="signature-attributes">opt</span>)</span><span class="type-signature"> &rarr; {Object}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>台北時區(Asia/Taipei)之時間函數(即buildOtt('Asia/Taipei'))，回傳dayjs時間物件，供本套件各函數之ott參數</p>
+<p>input之解讀(與主機時區無關):</p>
+<ol>
+<li>undefined或null為現在</li>
+<li>帶時差之秒或毫秒時間字串('YYYY-MM-DDTHH:mm:ss'或'YYYY-MM-DDTHH:mm:ss.SSS'加'Z'或'±HH:mm'，同wsemi istimeTZ、istimemsTZ)依其所示之時刻</li>
+<li>不帶時差之日、秒或毫秒時間字串('YYYY-MM-DD'視為00:00:00，同wsemi isday、istime、istimems)為台北之牆鐘時刻(wsemi time2msTZ)；空窗(1937-10-01與1946~1979日光節約開始之午夜，如1974-04-01T00:00:00~00:59:59)以空窗前之偏移解讀(即往後推移1小時，得01:00:00+09:00起)，重疊(1895-12-31T23:54~23:59地方平時轉+08:00、1945-09-21T00:00~00:59自+09:00回+08:00、1946~1979日光節約結束如1974-09-30T23:00:00~23:59:59)取較早之時刻</li>
+<li>數字為epoch毫秒，Date物件(以內部槽判定)與dayjs物件(以dayjs之物件標記判定，含他份dayjs所建者)取其時刻；dayjs物件之valueOf拋錯或非數字者無效</li>
+<li>其餘皆無效：不存在之日期(如'2020-02-30T00:00:00')、其他寫法之字串(如'2020-01-01 00:00:00'、'2020/01/01'、數字字串、空字串)、無效之偏移(如'+24:00')、NaN、Infinity、無效之Date、布林、物件、陣列等，回傳無效之dayjs物件(isValid()為false、format()為'Invalid Date'、valueOf()為NaN)；台北牆鐘之年份超出0000~9999者亦同</li>
+</ol>
+<p>回傳之物件為台北之牆鐘與偏移(+08:00，1896年前為地方平時+08:06，1937~1945與1946~1979之日光節約期間為+09:00)：format()之欄位與'Z'、valueOf()、toDate()、utc()不受主機時區影響，年份0000~0099不對映為1900~1999；兩個ott物件之間之diff()亦不受主機時區影響(下列限制除外；毫秒、秒、分、時為時刻差；日、週依dayjs扣除兩者偏移之差，即牆鐘差；月、季、年依dayjs以月份錨點推算：以兩者中日欄不小於另一者之物件加整月數取錨點，錨點沿用該物件之偏移)
+限制(dayjs以本機Date承載牆鐘，以dayjs之方法運算): 其後之運算(add、subtract、startOf、endOf、clone、set等)產生之新物件沿用原物件之偏移(不依台北之歷史偏移重算，跨1979年以前之切換者偏移不符)；跨主機時區之日光節約切換之時、分、秒加減與落在主機時區之空窗者，欄位與valueOf偏移；台北牆鐘落在主機時區之空窗、或主機時區於該時之偏移含秒(地方平時，如紐約1883年前、巴黎1911年前)者，其新物件之欄位為主機推移後之牆鐘(往後推移不足一個空窗或1分，不倒退)而valueOf不隨之推移(兩者可差至一個空窗，如Pacific/Apia主機時2011-12-30T12:00:00加1日，欄位為2012-01-01而valueOf為2011-12-31)；月、季、年之diff其月份錨點落在主機時區之空窗、或主機時區於該時之偏移含秒者偏移(如Europe/Paris主機時1911-02-15T12:00:00對1911-03-15T12:00:00之月之diff為0，他主機為-1)；diff()之對象與本物件之utc模式不同(如Date、字串、utc()之物件)時依dayjs改以主機時區計；年份0000~0099：startOf、endOf(各單位)依dayjs對映為1900~1999，set('month')與月之加減之月底依1900~1999年判定(如0000-02-29經set('month', 1)得0000-02-28)，其餘之加減與set不對映；offsetName()為主機時區之名稱(不設timezone外掛之時區標記，否則startOf、endOf與月之加減改經該外掛而隨主機時區)</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="ott.mjs.html">ott.mjs</a>, <a href="ott.mjs.html#line210">line 210</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-examples">Example</h5>
+    
+    <pre class="prettyprint"><code>console.log(ott('2020-01-01T20:00:00').format('YYYY-MM-DDTHH:mm:ssZ'))
+// => '2020-01-01T20:00:00+08:00'
+
+console.log(ott('2020-01-01T20:00:00Z').format('YYYY-MM-DDTHH:mm:ssZ'))
+// => '2020-01-02T04:00:00+08:00'
+
+console.log(ott(1577880000000).format('YYYY-MM-DDTHH:mm:ssZ'))
+// => '2020-01-01T20:00:00+08:00'
+
+console.log(ott('2020-02-30T00:00:00').isValid())
+// => false</code></pre>
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+        <th>Attributes</th>
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>input</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">*</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+
+            <td class="description last"><p>輸入時間，可為時間字串、epoch毫秒數字、Date物件或dayjs物件，未給為現在</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳dayjs時間物件</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Object</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
+
+        
+            
+
+    
+
     <h4 class="name" id="parseBarTime"><span class="type-signature"></span>parseBarTime<span class="signature">(obj, name<span class="signature-attributes">opt</span>)</span><span class="type-signature"> &rarr; {Object}</span></h4>
 
     
@@ -6916,7 +7161,7 @@ obj為undefined或null視為未給兩選項</p></li></ul></dd>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="barTime.mjs.html">barTime.mjs</a>, <a href="barTime.mjs.html#line31">line 31</a>
+        <a href="barTime.mjs.html">barTime.mjs</a>, <a href="barTime.mjs.html#line32">line 32</a>
     </li></ul></dd>
     
 
@@ -9542,7 +9787,7 @@ console.log(r.summary.numTrade, r.summary.rWin, r.summary.uEquityFinal)
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Fri Dec 04 2026 02:46:33 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Fri Dec 04 2026 11:41:33 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>

@@ -322,7 +322,7 @@ describe('settings數值欄之檢測與轉型', function() {
         it('settings之uIni、uTrade、rFee與input之tp、sl為數字字串時, 摘要與withOrders逐位等於給數字者', function() {
             let nOrders = 0
             for (let cs of genCases(12, 8600)) {
-                let sess = buildStrategyFastSession(ott, { arrOhlc: cs.arrOhlc, mode: cs.mode, serieses: cs.serieses })
+                let sess = buildStrategyFastSession({ arrOhlc: cs.arrOhlc, mode: cs.mode, serieses: cs.serieses })
                 let input = mkInput(cs)
                 let f0 = sess.evaluate(input)
                 let w0 = sess.evaluate(input, { withOrders: true })
@@ -353,7 +353,7 @@ describe('settings數值欄之檢測與轉型', function() {
         it('數字字串之tp不再使止盈價變成字串串接(給字串之結果等於給數字)', function() {
             //K4: 檢測之值即使用之值
             let cs = genRandomCase(mulberry32(8650))
-            let sess = buildStrategyFastSession(ott, { arrOhlc: cs.arrOhlc, mode: cs.mode, serieses: cs.serieses })
+            let sess = buildStrategyFastSession({ arrOhlc: cs.arrOhlc, mode: cs.mode, serieses: cs.serieses })
             let w0 = sess.evaluate(mkInput(cs), { withOrders: true })
             let w1 = sess.evaluate({ ...mkInput(cs), tp: String(cs.tp) }, { withOrders: true })
             assert.deepStrictEqual(w1, w0)
@@ -366,7 +366,7 @@ describe('settings數值欄之檢測與轉型', function() {
         it('給了而無效之settings數值欄與tp、sl throw(訊息不含輸入值); 數值欄為未給之rTakeProfit與rStopLoss於settings內不讀取', function() {
             //R-NUM-02、R-NUM-03: 與runStrategy同判準; evaluate以input.tp、input.sl代settings.rTakeProfit、settings.rStopLoss
             let cs = genRandomCase(mulberry32(8700))
-            let sess = buildStrategyFastSession(ott, { arrOhlc: cs.arrOhlc, mode: cs.mode, serieses: cs.serieses })
+            let sess = buildStrategyFastSession({ arrOhlc: cs.arrOhlc, mode: cs.mode, serieses: cs.serieses })
             let nBad = 0
             for (let [k, desc] of [['uIni', POS], ['uTrade', POS], ['rFee', NON]]) {
                 let bads = [...BAD_ANY, -1, '-1']
@@ -393,7 +393,7 @@ describe('settings數值欄之檢測與轉型', function() {
         it('未給(undefined、null)之settings數值欄取預設(uIni 1000、uTrade 1、rFee 0.0005), null同undefined; 未給之tp、sl仍由genKLinesTpSl throw', function() {
             //R-NUM-03: K3, null為未給
             let cs = genRandomCase(mulberry32(8800))
-            let sess = buildStrategyFastSession(ott, { arrOhlc: cs.arrOhlc, mode: cs.mode, serieses: cs.serieses })
+            let sess = buildStrategyFastSession({ arrOhlc: cs.arrOhlc, mode: cs.mode, serieses: cs.serieses })
             let fDef = sess.evaluate({ conds: cs.conds, tp: cs.tp, sl: cs.sl })
             let fExp = sess.evaluate(mkInput(cs, { uIni: 1000, uTrade: 1, rFee: 0.0005 }))
             assert.deepStrictEqual(fDef, fExp)
@@ -409,7 +409,7 @@ describe('settings數值欄之檢測與轉型', function() {
 
         it('settings給unit時uTrade不檢(無效之uTrade不throw, 結果等於未給uTrade), 其餘數值欄仍檢測', function() {
             let cs = genRandomCase(mulberry32(8900))
-            let sess = buildStrategyFastSession(ott, { arrOhlc: cs.arrOhlc, mode: cs.mode, serieses: cs.serieses })
+            let sess = buildStrategyFastSession({ arrOhlc: cs.arrOhlc, mode: cs.mode, serieses: cs.serieses })
             let unit = { rule: { stepSize: 0.001, minQty: 0.001, minNotional: 20 } }
             let f0 = sess.evaluate(mkInput(cs, { uIni: 100000, rFee: 0.0005, unit }), { withOrders: true })
             for (let v of ['abc', -5, 0, NaN, {}, '']) {
@@ -421,7 +421,7 @@ describe('settings數值欄之檢測與轉型', function() {
         it('opt.tpsls之{tp,sl}同判準: 數字字串轉為Number後才建表與作快取鍵(結果等於給數字), 無效者於建立session時throw', function() {
             //R-NUM-03: '0.05'與0.05之快取鍵相同, 若表依字串建置則其後給數字者亦取到失真之表
             let cs = genRandomCase(mulberry32(9000))
-            let mk = (tpsls) => buildStrategyFastSession(ott, { arrOhlc: cs.arrOhlc, mode: cs.mode, serieses: cs.serieses, tpsls })
+            let mk = (tpsls) => buildStrategyFastSession({ arrOhlc: cs.arrOhlc, mode: cs.mode, serieses: cs.serieses, tpsls })
             let input = mkInput(cs)
             let ref = mk([]).evaluate(input, { withOrders: true })
             let sessS = mk([{ tp: String(cs.tp), sl: String(cs.sl) }]) //無空白: 快取鍵與給數字者相同
@@ -516,7 +516,7 @@ describe('settings數值欄之檢測與轉型', function() {
         it('uIni、uTrade、rFee: runStrategy、快速評估、runStrategies對有效與無效值皆同判(去除名稱前綴後訊息相同)', async function() {
             //R-NUM-02: 同一檢測函數, 不各自解讀
             let cs = genRandomCase(mulberry32(9400))
-            let sess = buildStrategyFastSession(ott, { arrOhlc: cs.arrOhlc, mode: cs.mode, serieses: cs.serieses })
+            let sess = buildStrategyFastSession({ arrOhlc: cs.arrOhlc, mode: cs.mode, serieses: cs.serieses })
             let norm = (msg) => String(msg).replace(/^invalid (strategies\[\d+\]\.)?settings\./, 'invalid #.')
             let vals = [...BAD_ANY, 0, '0', -1, '-1', 1, '1', ' 2.5 ', 1e-9, '1e3']
             let nSame = 0

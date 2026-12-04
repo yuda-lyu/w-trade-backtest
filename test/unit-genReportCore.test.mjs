@@ -25,7 +25,7 @@ describe('genReportCore', function() {
     it('置換模板{name}/{orders}/{summary}後寫出html', async function() {
         let orders = await calcOrders(buildArrOhlc(), buildOrders(), { uIni: 1000 })
         orders = calcOrdersRatio(ott, orders)
-        let summary = calcOrdersSummary(ott, 1000, orders, t00, t20)
+        let summary = calcOrdersSummary(1000, orders, t00, t20)
         let fpOut = path.resolve(fdTmp, 'report.html')
         genReportCore({ name: '單元測試報告', orders, summary }, fpOut)
         assert.ok(fs.existsSync(fpOut))

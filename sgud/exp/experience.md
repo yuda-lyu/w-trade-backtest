@@ -2,6 +2,32 @@
 
 本檔為執行工作時特有之累積經驗,留給後續之嘗試、執行與判斷,由agent自行編列、擴充與維護.過長時抽出舊者為`experience_<年月日>.md`,並於本檔註明何時抽出.
 
+## 2026-12-04 第 866/855 項續 bt866b:移除不用之 ott 參數、指定時區之工廠 buildOtt(R-SIG-01、R-OTT-04)
+
+- **dayjs utc 外掛之 `utcOffset(input)` 把絕對值 ≤ 16 之數值當作小時**(字串輸入經解析後亦同):以分為單位直接傳偏移時,地方平時之小偏移(倫敦 `-00:01`、巴黎 `+00:09`)被放大 60 倍(倫敦 0099 年得 `-01:00`).台北之偏移皆 > 16 分故上一輪看不出;改以目標時區建構時須直設 `$offset`(分)與 `$u = false`(同 keepLocalTime 分支).
+- **偏移為 0 之目標時刻須回 UTC 模式物件**(同 dayjs timezone 外掛):偏移模式之 `$offset` 為 0 時,`toDate('s')` 以 `$offset` 之真假取牆鐘而退回瞬時,`startOf` 隨主機錯.代價:UTC 模式與偏移模式之物件間之日、週、月、季、年之 `diff` 依主機時區(utc 外掛之 `diff` 以 `$u` 是否相同判斷);倫敦冬令對夏令之月差在 Asia/Taipei、UTC、Lord Howe、Apia 主機為 -5、在紐約、倫敦、Azores 主機為 -6.
+- **非台北目標之衍生運算限制以 7 主機逐項探測後才寫入 JSDoc**:跨目標時區切換之月之 `diff` 因錨點(`this.add(月數)`)沿用本物件之偏移而少 1(紐約 1 月 15 日 12 時對 7 月 15 日 12 時得 -5,與主機無關);主機與目標同為紐約時 `add(24,'hour')` 跨切換偏 1 小時、重疊內 `add(1,'hour')` 時刻不變;目標空窗日之 `startOf('day')` 落在主機空窗者隨主機(Azores 主機之倫敦 2026-03-29 得 01:00).只在台北目標上量過之限制敘述不能直接套到有日光節約之目標.
+- **時區名稱之檢測以 wsemi `datems2strTZ(0, tz) === ''` 為準**(同 `genClockTZ`、`time2msTZ`):Node 24 之 Intl 另收 `'utc'`、`'asia/taipei'`、`'+08:00'`、`'EST'`、`'Etc/GMT-8'`,拒 `'Z'`、`'Local'`、前後帶空白者;JSDoc 須寫「依執行環境之 Intl」,不寫死「只收 IANA」.
+- **移除參數之入口檢測只檢第一參數之型別,不擴大判準**:公開函數以既有之 `ispnum`、新增之 `isPlainObj` 拒舊呼叫之函數;`ispnum` 收正數之數字字串與 `Infinity`(既有契約),測試之拒絕清單不得列入(初稿列入而紅 2 案).內部 `calcBtDays`、`calcDayHoldSpan` 只拒函數,其餘非字串維持回 `NaN`,以免改變 `calcOrdersRatio` 等之無關公開行為.
+- **對拍工具以函數之 `length` 辨識舊簽章**:`(ott, uIni, …, opt = {})` 之 `length` 為 5、`(uIni, …, opt = {})` 為 4(預設值參數之前之個數),舊版包成 `(...args) => f(ott, ...args)` 再比對;新舊皆可比且 0 差即證包裝正確(包錯則舊版以 `uIni` 為 `ott` 而崩潰).
+- **對拍含「現在」之輸入須固定現在**:新舊兩版取值相隔數毫秒,`ott()`、`ott(null)` 之 `format`、`valueOf` 必不同;於子行程替換 `Date`(無參數建構與 `now()`)後 0 差.工具之三種變異(改一個數字、多一個欄位、少一個欄位)須於固定現在之後再驗,否則「每主機都有差」會掩蓋變異是否被抓到.
+- **移除參數時之舊簽章偵測要看「實參個數」,不只看第一參數之型別**(外審 sol [01]):內部函數之第一參數改為時間字串後,若「第一參數為函數即拒」,則不先檢時間字串之公開呼叫端(`calcOrdersSummarySimple` 之 `timeOhlcStart`、`calcOrdersRatio` 之 `'span'` 訂單之 `timeStart`)收到函數時由 `NaN` 變為拋錯,改變了無關之公開行為.改為「第一參數為函數且多給 1 個實參」(以剩餘參數 `...rest` 判,不改函數之 `length`)才拒,新簽章下函數同其他無效值回 `NaN`;並以公開入口之回歸案守住.
+- **外審補出之 dayjs 限制多屬既有、台北亦然**:主機之地方平時(秒級偏移)亦使同偏移物件之月差隨主機(巴黎主機 1911 年);主機空窗內之物件之衍生物件「欄位推移而 `valueOf` 不推移」可差一整日(Apia);0000~0099 年依方法與單位而異(`startOf`、`endOf` 對映 19xx,UTC 模式之日以下單位除外;`add(1,'month')`、`set('date')` 不對映;`set('month')` 失落 0000 年之閏日).限制敘述要以「方法 × 單位 × 模式(UTC/偏移)× 主機」逐格實測後再寫,不以一句概括.
+- **`offsetName` 對無效物件拋 `RangeError`**(timezone 外掛以 `Intl` 格式化 `NaN`):對拍之逐欄取值須各自 `try/catch` 記錯誤名稱,否則一個無效輸入使整個子行程失敗.
+
+## 2026-12-04 第 866 項併第 855 項:ott 收斂與修正、時間標籤之差改 wsemi(R-DATE-03、R-OTT)
+
+- **dayjs 之偏移物件(utc 外掛之 `utcOffset`)以本機 `Date` 之欄位承載目標牆鐘**,`valueOf` 為 `$d − ($offset + ($x.$localOffset || $d.getTimezoneOffset()))` 分:①目標牆鐘落在主機時區之空窗或整日跳過之日時,沒有任何本機 `Date` 之欄位等於它,`format` 必偏;②`$localOffset` 為 0(倫敦冬令、UTC 一類主機)時 `||` 改取 `$d` 之本機偏移,`$d` 跨入夏令即偏 1 小時;③1900 年前之地方平時偏移含秒,`getTimezoneOffset` 只取整分(V8),`valueOf` 偏數秒(紐約 2 秒、倫敦 15 秒、Apia 4 秒).只用公開 API 無法兼顧,本案以「本機 `Date` 之欄位即台北牆鐘 + `utcOffset(偏移, true)`」建構,再核對欄位與 `valueOf`,不符時改寫 dayjs 之欄位,`$d` 取被推移之本機 `Date`、`$localOffset` 取使 `valueOf` 即時刻之值(`src/ott.mjs`);其後之 `add`、`startOf` 仍依 dayjs.
+- **`$x.$localOffset` 設與不設之取捨**(外審 neon F1;9 主機時區 × 4000 案實測):設之(dayjs 經 `utcOffset(off)` 之作法)則新物件之 `valueOf` 依「時刻 + 加量」,時、分、秒加減之 `valueOf` 對而欄位偏,但日、月加減、`startOf` 之 `valueOf` 與月、年之 `diff` 跨主機切換即偏 1 小時(紐約 4000 案中月加法 660 案);不設則新物件之 `valueOf` 與其欄位一致,日曆類全對,只剩跨切換之時、分、秒加減(欄位與 `valueOf` 同偏).本案取不設.`$localOffset` 為 0 時 utc 外掛以 `||` 改取本機偏移,要固定為 0 須以 `Number.MIN_VALUE`(加於整數之 `$offset` 時被吸收).
+- **dayjs timezone 外掛之時區標記(`$x.$timezone`)會接管 `startOf`**(外掛以 `format` 字串再經 `tz(…, true)` 依主機時區重算),`endOf`、月之加減(經 `daysInMonth` → `endOf`)與月之 `diff` 隨之依主機時區;補回標記以求 `offsetName()` 與改前一致時,紐約主機 6000 案中 `startOf('day')` 33 案、月之 `diff` 54 案偏(外審 sol 第二輪 F4 之取捨實測).兩需求衝突時取「與主機無關」,`offsetName` 之差列需裁示.
+- **以標記判定 dayjs 物件(`dayjs.isDayjs`)者,其 `valueOf` 可拋錯或回非數字**(一般物件帶 `$isDayjsObject` 即過):取值須 `try` 並驗為數字,否則以無效處理(外審 sol N5).
+- **`clone`、`add` 自 dayjs 物件之 `$d` 以本機 getter 重建欄位**:手動改寫欄位(`$y`…`$ms`)而 `$d` 不合者,`clone()` 即變回 `$d` 之牆鐘;回推 `$d` 時取「被推移之本機 Date」才與 dayjs 原生行為一致(往後推移),另取任意值會倒退(Apia 之 2011-12-30 曾退為 12-29;外審 F3).
+- **dayjs 之 `diff` 於兩物件之 `$u` 一為 `false`、一為 `undefined` 時改走本機時區**(utc 外掛之 `diff` 以 `this.$u === input.$u` 判斷):舊 `ott` 經 `dayjs.tz(字串)` 者 `$u` 為 `undefined`、經 `dayjs.tz(dayjs物件)` 者為 `false`,兩者相減之小數日隨主機時區之日光節約差 1 小時(紐約主機 6000 案中 1411 案).新 `ott` 一律經 `utcOffset(…, true)`,`$u` 皆為 `false`.
+- **Git Bash 之 `TZ=區/城 node …` 不傳給原生程式**(子行程仍為主機時區,`$localOffset` 為 -480 即可看出);多時區探測一律以 `spawnSync(…, { env: { ...process.env, TZ } })` 起子行程,並斷言 `getTimezoneOffset()` 已生效.主機時區之軸須含「其後之偏移為 0 之空窗」(Atlantic/Azores 之 2025-03-30)才殺得掉 `|| 1` 之變異.
+- **台北午夜不存在之日共 20 日**(1937-10-01 改用 +09:00、1946~1961、1974、1975、1979 之日光節約起始);先前所記之 19 日未含 1937-10-01.以 Intl 逐 30 分掃描牆鐘時,1896 年前之地方平時(+08:06)使整點全不出現,須自 1896 起掃(本案探測未限範圍而印出兩千餘列,探測輸出須先加上限).
+- **以 `getTimeDiff` 取代 dayjs 之 `diff` 須保留截斷向 0 且無 `-0`**(dayjs 以 `n < 0 ? Math.ceil(n) || 0 : Math.floor(n)`):`Math.trunc(x) + 0`;無效輸入(`null`)須明確轉 `NaN` 或 reject,`null % n` 為 0、`Math.max(1, Math.ceil(null))` 為 1,會靜默通過.
+- **對拍新舊 `ott` 時 Taipei、UTC 主機須 0 差,DST 主機之差異須逐欄分類**:本案新版之直接欄位(`format`、`valueOf`、`diff`、`utc`)於 7 個主機時區逐位相同,只剩 `add`、`startOf` 之衍生欄因 dayjs 而異.
+
 ## 2026-12-04 日期處理改用 wsemi(R-DATE)
 
 - **dayjs 之 `diff(…,'day')` 不是曆日差**:起日之午夜不存在(日光節約起始,如 Asia/Taipei 1974-04-01)時物件被推到 01:00,差 23 小時截斷成 0,持倉天數少 1.以「隨機日期與獨立之曆日差對拍」抓不到(罕見日),要先以逐日掃描找出受影響之起算日(探測:對 1945~1981 逐日以次日為訖,得 19 個),測試直接用那些日子.

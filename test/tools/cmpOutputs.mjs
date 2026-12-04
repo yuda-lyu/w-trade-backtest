@@ -25,6 +25,16 @@ let load = async (dir) => {
     for (let n of names) {
         m[n] = (await import(pathToFileURL(path.join(dir, `${n}.mjs`)).href)).default
     }
+    //1.1.70以前之calcOrdersSummary、calcOrdersSummarySimple、buildStrategyFastSession之第一參數為ott(其後移除): 以函數之length判定(舊版多1個必給參數), 包成現行簽章再比對
+    let wrapOtt = (n, lenOld) => {
+        let f = m[n]
+        if (f.length === lenOld) {
+            m[n] = (...args) => f(m.ott, ...args)
+        }
+    }
+    wrapOtt('calcOrdersSummary', 5)
+    wrapOtt('calcOrdersSummarySimple', 5)
+    wrapOtt('buildStrategyFastSession', 1)
     return m
 }
 let H = await load(dirBase)
@@ -129,8 +139,8 @@ try {
         }
 
         //快速評估: 摘要、withOrders、預設設定、unit為null與undefined
-        let sessH = H.buildStrategyFastSession(H.ott, { arrOhlc: cs.arrOhlc, mode: cs.mode, serieses: cs.serieses })
-        let sessN = N.buildStrategyFastSession(N.ott, { arrOhlc: cs.arrOhlc, mode: cs.mode, serieses: cs.serieses })
+        let sessH = H.buildStrategyFastSession({ arrOhlc: cs.arrOhlc, mode: cs.mode, serieses: cs.serieses })
+        let sessN = N.buildStrategyFastSession({ arrOhlc: cs.arrOhlc, mode: cs.mode, serieses: cs.serieses })
         let input = { conds: cs.conds, tp: cs.tp, sl: cs.sl }
         let stF = { uIni, uTrade, rFee }
         cmp(`#${i} fast summary`, sessH.evaluate({ ...input, settings: stF }), sessN.evaluate({ ...input, settings: stF }))
@@ -215,9 +225,9 @@ try {
             let a = tH.ordersFromBars(cs.mode, tpsl, ev, o)
             let b = tN.ordersFromBars(cs.mode, tpsl, ev, { ...o, ...oN })
             cmp(`#${i} ordersFromBars ${nm}`, a, b)
-            cmp(`#${i} ordersFromBars ${nm} summarySimple`, H.calcOrdersSummarySimple(H.ott, uIni, a, ts, te), N.calcOrdersSummarySimple(N.ott, uIni, b, ts, te))
+            cmp(`#${i} ordersFromBars ${nm} summarySimple`, H.calcOrdersSummarySimple(uIni, a, ts, te), N.calcOrdersSummarySimple(uIni, b, ts, te))
             for (let bt of bts) {
-                cmp(`#${i} ordersFromBars ${nm} summarySimple ${ser(bt)}`, H.calcOrdersSummarySimple(H.ott, uIni, a, ts, te), N.calcOrdersSummarySimple(N.ott, uIni, b, ts, te, bt))
+                cmp(`#${i} ordersFromBars ${nm} summarySimple ${ser(bt)}`, H.calcOrdersSummarySimple(uIni, a, ts, te), N.calcOrdersSummarySimple(uIni, b, ts, te, bt))
             }
         }
 
@@ -243,16 +253,16 @@ try {
         let oH = H.calcOrdersRatio(H.ott, await H.calcOrders(cs.arrOhlc, mkOrders(), { uIni }))
         let oN = N.calcOrdersRatio(N.ott, await N.calcOrders(cs.arrOhlc, mkOrders(), { uIni }))
         cmp(`#${i} calcOrders+ratio`, oH, oN)
-        cmp(`#${i} calcOrdersSummary`, H.calcOrdersSummary(H.ott, uIni, oH, ts, te), N.calcOrdersSummary(N.ott, uIni, oN, ts, te))
-        cmp(`#${i} calcOrdersSummarySimple(manual)`, H.calcOrdersSummarySimple(H.ott, uIni, oH, ts, te), N.calcOrdersSummarySimple(N.ott, uIni, oN, ts, te))
+        cmp(`#${i} calcOrdersSummary`, H.calcOrdersSummary(uIni, oH, ts, te), N.calcOrdersSummary(uIni, oN, ts, te))
+        cmp(`#${i} calcOrdersSummarySimple(manual)`, H.calcOrdersSummarySimple(uIni, oH, ts, te), N.calcOrdersSummarySimple(uIni, oN, ts, te))
         cmp(`#${i} calcSummary`, omitTime(await H.calcSummary(H.ott, uIni, oH, ts, te)), omitTime(await N.calcSummary(N.ott, uIni, oN, ts, te)))
         for (let bt of bts) {
             //兩邊各自重建訂單(上列摘要會於訂單上附加uTradeAll等欄, 故不沿用oH)
             let oHb = H.calcOrdersRatio(H.ott, await H.calcOrders(cs.arrOhlc, mkOrders(), { uIni }))
             let oNb = N.calcOrdersRatio(N.ott, await N.calcOrders(cs.arrOhlc, mkOrders(), { uIni }), bt)
             cmp(`#${i} calcOrders+ratio ${ser(bt)}`, oHb, oNb)
-            cmp(`#${i} calcOrdersSummary ${ser(bt)}`, H.calcOrdersSummary(H.ott, uIni, oHb, ts, te), N.calcOrdersSummary(N.ott, uIni, oNb, ts, te, bt))
-            cmp(`#${i} calcOrdersSummarySimple(manual) ${ser(bt)}`, H.calcOrdersSummarySimple(H.ott, uIni, oHb, ts, te), N.calcOrdersSummarySimple(N.ott, uIni, oNb, ts, te, bt))
+            cmp(`#${i} calcOrdersSummary ${ser(bt)}`, H.calcOrdersSummary(uIni, oHb, ts, te), N.calcOrdersSummary(uIni, oNb, ts, te, bt))
+            cmp(`#${i} calcOrdersSummarySimple(manual) ${ser(bt)}`, H.calcOrdersSummarySimple(uIni, oHb, ts, te), N.calcOrdersSummarySimple(uIni, oNb, ts, te, bt))
             cmp(`#${i} calcSummary ${ser(bt)}`, omitTime(await H.calcSummary(H.ott, uIni, oHb, ts, te)), omitTime(await N.calcSummary(N.ott, uIni, oNb, ts, te, bt)))
         }
     }

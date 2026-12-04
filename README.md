@@ -223,3 +223,34 @@ K線之`time`為開盤時刻. `settings.intervalSec`(runStrategy、runStrategies
 
 #### settings之數值欄(數字字串):
 `settings.uIni`、`uTrade`、`rTakeProfit`、`rStopLoss`(正數)與`rFee`(非負數)收數字或數字字串(去頭尾空白後轉換, 同unit之慣例; 設定檔、網頁與交易所API常以字串提供), 通過即轉為Number後使用, 給數字字串與給數字之訂單與摘要逐位相同(先前以原字串運算, 摘要靜默失真). 適用runStrategy、runStrategies之各策略、快速評估(settings之uIni、uTrade、rFee; 另含input.tp、input.sl與opt.tpsls之{tp,sl}, 為正數)與runStrategiesAndBacktest(經runStrategies), 各入口判準相同. 給了(非undefined與null)而無效即throw或reject, 不改用預設(訊息如`invalid settings.uIni: must be a positive number`、`invalid strategies[1].settings.rFee: must be a non-negative number`、`invalid tp: must be a positive number`, 不含輸入值), 且先於任何進場(runStrategiesAndBacktest先讀取數據再檢測, 但不寫檔); settings給unit時不使用uTrade, 不檢. 未給(undefined或null)者: 快速評估取預設(uIni 1000、uTrade 1、rFee 0.0005), runStrategy與runStrategies維持原行為. 另`src/buildBaseUnitNotional.mjs`(內部用, 他套件可經深層路徑取用)回傳之`unit`為轉型後之選項物件.
+
+#### 時區時間函數ott(src/ott.mjs)與時間差:
+`src/ott.mjs`之`ott(input)`回傳台北時區(Asia/Taipei)之dayjs時間物件, 輸入之解讀與主機時區無關: 未給(undefined、null)為現在; 帶時差之秒或毫秒時間字串(`'Z'`或`'±HH:mm'`)依其所示之時刻(如`'2020-01-01T20:00:00Z'`為台北`2020-01-02T04:00:00+08:00`); 不帶時差之日、秒或毫秒時間字串為台北之牆鐘時刻(空窗如1937-10-01與日光節約開始之午夜往後推移1小時; 重疊如1895-12-31之地方平時轉+08:00、1945-09-21自+09:00回+08:00、日光節約結束取較早之時刻); 數字為epoch毫秒, Date物件與dayjs物件取其時刻; 其餘(不存在之日期如`'2020-02-30T00:00:00'`、`'2020-01-01 00:00:00'`等其他寫法、無效之偏移、NaN等)回傳無效之dayjs物件(`isValid()`為false). 回傳物件之`format()`(欄位與偏移)、`valueOf()`、`toDate()`、`utc()`與兩個ott物件之間之`diff()`(毫秒至時為時刻差, 日、週為牆鐘差, 月、季、年依dayjs以月份錨點推算: 以兩者中日欄不小於另一者之物件加整月數取錨點, 沿用該物件之偏移)不受主機時區影響(下列限制除外), 年份0000~0099不對映為1900~1999. 限制(dayjs以本機Date承載牆鐘): 其後之`add`、`startOf`、`clone`等產生之新物件沿用原物件之偏移(不依台北之歷史偏移重算, 1979年以前跨切換者不符); 跨主機時區之日光節約切換之時、分、秒加減與落在主機時區之空窗者欄位與valueOf偏移; 台北牆鐘落在主機時區之空窗、或主機時區於該時之偏移含秒(地方平時, 如巴黎1911年前)者, 其新物件之欄位為主機推移後之牆鐘(往後)而`valueOf()`不隨之推移(可差至一個空窗, 如Apia主機之`2011-12-30T12:00:00`加1日之欄位為2012-01-01而`valueOf()`為2011-12-31); 月、季、年之`diff()`其月份錨點落在主機時區之空窗、或主機時區於該時之偏移含秒者偏移(如巴黎主機之`1911-02-15T12:00:00`對`1911-03-15T12:00:00`之月差為0, 他主機為-1); `diff()`之對象與本物件之utc模式不同(Date、字串、`utc()`之物件)時依dayjs改以主機時區計; 年份0000~0099之`startOf`、`endOf`依dayjs對映為1900~1999, `set('month')`與月之加減之月底依1900~1999年判定(`0000-02-29`經`set('month', 1)`得`0000-02-28`), 其餘之加減與`set`不對映; `offsetName()`為主機時區之名稱. `nowTpeStr()`、`nowTpeStrp()`為當下台北時間字串.
+回測天數btDays、`'span'`之持倉天數與closeAndSummaryOrders之區間檢查以兩時間標籤之差計(wsemi getTimeDiff; 不帶時差之標籤為牆鐘差, 每日固定86400秒, 不受時區之日光節約影響), 不經ott; `'open'`之持倉天數以ott所給之日字串之曆日差+1計(wsemi getDayDiff). closeAndSummaryOrders之timeOhlcStart、timeOhlcEnd須為不帶時差之秒時間字串(同讀取數據所收之寫法).
+
+#### 指定時區之時間函數buildOtt(src/ott.mjs):
+`src/ott.mjs`另匯出`buildOtt(timeZone)`, 以IANA時區名稱(如`'America/New_York'`、`'Europe/London'`、`'UTC'`; 以wsemi datems2strTZ檢測, 即執行環境之Intl所接受者, Intl另收之大小寫不同之名稱與`'+08:00'`等固定偏移亦可用)建立同上規則之時間函數, 目標時區為timeZone(`ott`即`buildOtt('Asia/Taipei')`); timeZone無效(空字串、前後帶空白、不存在之名稱、非字串)即throw(`invalid timeZone: must be an IANA time zone string`, 不含輸入值). 不帶時差之字串為目標時區之牆鐘(空窗往後推移, 如紐約`'2026-03-08T02:30:00'`得`03:30:00-04:00`; 重疊取較早, 如紐約`'2026-11-01T01:30:00'`得`-04:00`), 偏移含秒之地方平時取最接近之整分而欄位依之換算(如紐約`'0099-06-15T12:00:00'`得`12:00:02-04:56`, 倫敦得`12:00:15-00:01`). 偏移為0之時刻(`'UTC'`、倫敦冬令)回傳dayjs之UTC模式之物件(`isUTC()`為true, `format('Z')`為`'+00:00'`、`format()`以`Z`結尾, 同dayjs timezone外掛), 其與偏移非0之物件(倫敦夏令)之間之日、週、月、季、年之`diff()`依dayjs改以主機時區計(如倫敦2026-07-15對2026-01-15之日差在UTC主機為180、紐約主機為181). 限制同上, 另: 其後之運算沿用原物件之偏移, 跨目標時區之日光節約切換者不依實際偏移重算(如紐約1月之物件加6個月仍為-05:00, 須正確之偏移時以其`valueOf()`再經該函數); 月、季、年之`diff()`之錨點沿用所選物件之偏移, 兩者偏移不同而牆鐘相近者可差1(如紐約2026-01-15T12:00:00對2026-07-15T12:00:00之月差為-5); 主機時區與目標時區相同時跨切換之時、分、秒加減亦偏移(如二者皆為紐約時2026-03-07T12:00:00加24小時偏1小時); UTC模式之物件之`startOf`、`endOf`之日以下之單位不對映1900~1999.
+```alias
+import { buildOtt } from 'w-trade-backtest/src/ott.mjs'
+let ottNy = buildOtt('America/New_York')
+console.log(ottNy('2026-01-15T12:00:00').format('YYYY-MM-DDTHH:mm:ssZ'))
+// => '2026-01-15T12:00:00-05:00'
+console.log(ottNy('2026-07-15T12:00:00').valueOf())
+// => 1784131200000
+```
+
+#### Breaking changes:
+- `ott(input)`(src/ott.mjs): 帶時差之字串改依其所示之時刻(先前`'…T20:00:00+08:00'`得台北12:00、`'Z'`與`'+00:00'`視為台北牆鐘); 不存在之日期與wsemi時間判斷函數不收之寫法改回傳無效之dayjs物件(先前進位或寬鬆解析, 如`'2020-02-30T00:00:00'`得03-01); 年份0000~0099不再對映為1900~1999; 台北牆鐘之年份超出0000~9999者回傳無效物件; 重疊時段(1895-12-31T23:54~23:59、1945-09-21T00:00~00:59、1946~1979日光節約結束)取較早之時刻(先前取較晚); 主機時區有日光節約或整日跳過之日時, `format()`、`valueOf()`與兩個ott物件之間之`diff()`改為正確且不隨主機時區(先前偏移, 如倫敦主機之valueOf偏1小時、紐約主機之小數日差隨季節差1小時); 回傳物件不再帶dayjs timezone外掛之時區標記, `offsetName()`改為主機時區之名稱(先前為台北), `startOf`、`endOf`改走dayjs核心而沿用原物件之偏移(先前經timezone外掛依台北重算偏移而隨主機時區; 1979年以前跨台北切換者偏移不同); dayjs物件之`valueOf`拋錯或非數字者改回無效物件(先前拋錯).
+- 回測天數btDays(calcOrdersSummary、calcOrdersSummarySimple、calcSummary等)、`timeBasis: 'span'`之持倉天數dayHold與closeAndSummaryOrders之區間檢查改以兩時間標籤之牆鐘差計: 台北午夜不存在之20日(1937-10-01與1946~1961、1974、1975、1979之日光節約起始日)起訖者之btDays、dayHold與區間檢查改為正確(先前差1日或少1小時而拒絕合法區間); 兩標籤一帶時差一不帶、或任一無效時btDays與dayHold為NaN.
+- closeAndSummaryOrders: timeOhlcStart或timeOhlcEnd非不帶時差之秒時間字串(wsemi istime, 含不存在之日期、空字串、非字串、日時間、毫秒時間、帶時差者)改於讀取數據之前以`invalid timeOhlcStart: must be a time string 'YYYY-MM-DDTHH:mm:ss'`(或timeOhlcEnd)reject(先前空字串與非字串為含輸入值之`invalid timeOhlcStart[…]`, 不存在之日期進位後通過區間檢查, 其餘於讀取數據時才由w-data-tdprovide拒絕或以區間檢查之訊息拒絕).
+- calcOrdersSummary、calcOrdersSummarySimple、buildStrategyFastSession移除ott參數(1.1.70以前保留參數位置而不使用), btDays不經ott; 遷移: 刪去呼叫之第一個實參(ott)即可, 其餘實參與回傳不變. 舊呼叫之第一參數為函數(即ott)者以固定訊息throw, 不靜默錯位計算:
+
+| 函數 | 舊簽章(1.1.70以前) | 新簽章 | 舊呼叫之throw訊息 |
+|---|---|---|---|
+| calcOrdersSummary | `calcOrdersSummary(ott, uIni, ordersAll, timeOhlcStart, timeOhlcEnd, opt)` | `calcOrdersSummary(uIni, ordersAll, timeOhlcStart, timeOhlcEnd, opt)` | `invalid uIni: must be a positive number` |
+| calcOrdersSummarySimple | `calcOrdersSummarySimple(ott, uIni, ordersAll, timeOhlcStart, timeOhlcEnd, opt)` | `calcOrdersSummarySimple(uIni, ordersAll, timeOhlcStart, timeOhlcEnd, opt)` | `invalid uIni: must be a positive number` |
+| buildStrategyFastSession | `buildStrategyFastSession(ott, opt)` | `buildStrategyFastSession(opt)` | `invalid opt: must be an object` |
+| calcBtDays(src/barTime.mjs) | `calcBtDays(ott, timeOhlcStart, timeOhlcEnd, bt)` | `calcBtDays(timeOhlcStart, timeOhlcEnd, bt)` | `invalid timeOhlcStart: must be a time string` |
+| calcDayHoldSpan(src/barTime.mjs) | `calcDayHoldSpan(ott, timeStart, timeEnd)` | `calcDayHoldSpan(timeStart, timeEnd)` | `invalid timeStart: must be a time string` |
+
+  另: calcOrdersSummary、calcOrdersSummarySimple之uIni非正數(wsemi ispnum)亦以上列訊息throw(calcOrdersSummarySimple新增此檢查; calcOrdersSummary之訊息由含輸入值之`uIni[…] is not a positive number`改為上列); buildStrategyFastSession之opt非一般物件(含null、陣列、函數)以上列訊息throw(先前依其欄位以`invalid opt.mode[…]`等throw). runStrategy、runStrategies、calcOrdersRatio、calcSummary、genReport等仍收ott; calcDayHoldOpen仍收ott.
