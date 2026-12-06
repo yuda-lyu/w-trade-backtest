@@ -62,6 +62,9 @@ let parseBaseUnitPrice = (price, name = 'price') => {
     return cdbl(price)
 }
 
+//isBaseUnitRuleValue, 交易規則單欄之有效判定(內部用, 不入文件): 有效數字(isenum判定, 數字或數字字串)且大於0; parseBaseUnitRule與buildStrategyFastSession之數值鍵(readUnitNum, 須於同一欄停讀)共用
+let isBaseUnitRuleValue = (v) => isenum(v, { gt: 0 })
+
 //parseBaseUnitRule, 解析並檢測交易規則(內部用, 不入文件): rule須為物件, stepSize、minQty、minNotional各為有效數字(isenum判定)且大於0, 通過即以cdbl轉為Number後使用; 無效時throw(訊息不含輸入值); 回傳含轉換後三值之新物件(不改寫呼叫端之rule), name為訊息所用之名稱
 let parseBaseUnitRule = (rule, name = 'rule') => {
     if (!isPlainObject(rule)) {
@@ -70,7 +73,7 @@ let parseBaseUnitRule = (rule, name = 'rule') => {
     let r = {}
     for (let k of ['stepSize', 'minQty', 'minNotional']) {
         let v = rule[k]
-        if (!isenum(v, { gt: 0 })) {
+        if (!isBaseUnitRuleValue(v)) {
             throw new Error(`invalid ${name}.${k}: must be a positive number`)
         }
         r[k] = cdbl(v)
@@ -206,5 +209,5 @@ let calcBaseUnitQuantity = (price, rule, opt = {}) => {
 }
 
 
-export { isPlainObject, parseBaseUnitPrice, parseBaseUnitRule, parseBaseUnitOpt, calcBaseUnitCore }
+export { isPlainObject, parseBaseUnitPrice, isBaseUnitRuleValue, parseBaseUnitRule, parseBaseUnitOpt, calcBaseUnitCore }
 export default calcBaseUnitQuantity

@@ -7,6 +7,7 @@ import genKLinesTpSl from './genKLinesTpSl.mjs'
 import calcOrdersSummarySimple from './calcOrdersSummarySimple.mjs'
 import settleOrderPnl from './settleOrderPnl.mjs'
 import buildBaseUnitNotional from './buildBaseUnitNotional.mjs'
+import { isPlainObject, isBaseUnitRuleValue } from './calcBaseUnitQuantity.mjs'
 import { parseBarTime } from './barTime.mjs'
 import parseSettingsNum, { parseNum, isGiven } from './parseSettings.mjs'
 
@@ -15,12 +16,86 @@ import parseSettingsNum, { parseNum, isGiven } from './parseSettings.mjs'
 let OPT_PS = { keys: ['uIni', 'uTrade', 'rFee'], skipUTrade: false }
 let OPT_PS_UNIT = { keys: ['uIni', 'uTrade', 'rFee'], skipUTrade: true }
 
+//MASK_CACHE_MAX_BYTES, 每個session之觸發遮罩快取之位元組上限(遮罩每根K線1位元, 每個(key,方向,th)一份; 累計值為各遮罩之資料位元組加MASK_ENTRY_OVERHEAD_BYTES); 達上限後未快取之條件組改走逐棒迴圈(結果相同), 使門檻為連續值之呼叫端不致無限累積記憶體
+let MASK_CACHE_MAX_BYTES = 32 * 1024 * 1024
+
+//MASK_ENTRY_OVERHEAD_BYTES, 每個遮罩快取項之固定開銷(Uint32Array物件、Map條目與其鍵), 累計時另加, 使上限接近實際記憶體(只計資料位元組時, K線40根之遮罩資料僅8位元組而實際每個約270位元組, 上限形同放大數十倍); 取自Node 24實測之每項約260~290位元組, 向上取整
+let MASK_ENTRY_OVERHEAD_BYTES = 300
+
+//tokNum, 數值鍵之單欄字串(內部用): 數值以最短十進位字串且區分-0, undefined與null各為其名; 不同之值(NaN除外)得不同字串
+let tokNum = (v) => (Object.is(v, -0) ? '-0' : String(v))
+
+//readUnitNum, 讀取settings.unit供數值鍵快取(內部用), 對呼叫端物件之讀取與判型之次數與次序同buildBaseUnitNotional: unit之判型、rule、rule之判型、stepSize、minQty、minNotional、unit之再次判型(原式於parseBaseUnitOpt)、buffer、units;
+//  rule之三欄為數值且buffer與units為數值或未給(undefined或null)時回傳{nk,snap}: nk為所讀原值之鍵(各欄以tokNum串接, 不代入預設、不轉型; 同鍵即同一組原值, 經buildBaseUnitNotional之檢測結果與名義函數必相同), snap為所讀之值組成之新物件(供首見時交給buildBaseUnitNotional檢測, 各欄只讀一次);
+//  原式於某步即throw者(unit或rule非一般物件、rule之欄為數值而無效), 立即停讀其後之欄並回傳{nk:null,snap}: snap只含已讀者, 交給buildBaseUnitNotional即以同一訊息throw(nk為null者不會登錄);
+//  rule之欄或buffer、units非數值(數字字串等)時回傳null, 由呼叫端照原式每次經buildBaseUnitNotional檢測(該欄及其以前之欄於此多讀一次, 見規則帳本R-FAST-02之已知差異)
+let readUnitNum = (unit) => {
+    if (!isPlainObject(unit)) {
+        return { nk: null, snap: null }
+    }
+    let rule = unit.rule
+    if (!isPlainObject(rule)) {
+        return { nk: null, snap: { rule: null } }
+    }
+    let stepSize = rule.stepSize
+    if (typeof stepSize !== 'number') {
+        return null
+    }
+    if (!isBaseUnitRuleValue(stepSize)) {
+        return { nk: null, snap: { rule: { stepSize } } }
+    }
+    let minQty = rule.minQty
+    if (typeof minQty !== 'number') {
+        return null
+    }
+    if (!isBaseUnitRuleValue(minQty)) {
+        return { nk: null, snap: { rule: { stepSize, minQty } } }
+    }
+    let minNotional = rule.minNotional
+    if (typeof minNotional !== 'number') {
+        return null
+    }
+    if (!isBaseUnitRuleValue(minNotional)) {
+        return { nk: null, snap: { rule: { stepSize, minQty, minNotional } } }
+    }
+    if (!isPlainObject(unit)) {
+        return { nk: null, snap: null }
+    }
+    let buffer = unit.buffer
+    if (buffer !== undefined && buffer !== null && typeof buffer !== 'number') {
+        return null
+    }
+    let units = unit.units
+    if (units !== undefined && units !== null && typeof units !== 'number') {
+        return null
+    }
+    return {
+        nk: `${tokNum(stepSize)}|${tokNum(minQty)}|${tokNum(minNotional)}|${tokNum(buffer)}|${tokNum(units)}`,
+        snap: { rule: { stepSize, minQty, minNotional }, buffer, units },
+    }
+}
+
+//isMaskable, 條件組可否走觸發遮罩(內部用): 非空、無洞(逐棒判斷走到洞時才throw, 時點隨缺值而定)、皆非'or'且th皆為數值; 以索引讀取, 不迭代cs
+let isMaskable = (cs) => {
+    if (!(cs.length > 0)) {
+        return false
+    }
+    for (let k = 0; k < cs.length; k++) {
+        let c = cs[k]
+        if (c === undefined || c.isOr || typeof c.th !== 'number') {
+            return false
+        }
+    }
+    return true
+}
+
 
 /**
  * 建立策略快速評估session，供求解熱路徑(如RGA/PSO目標函數)重複評估同一K線窗之不同條件組合
  *
  * 建置期一次攤提runStrategy每次呼叫都要重建的不變量: 各因子{time,param}序列轉為K棒對位Float64Array(缺值填NaN)、各(tp,sl)組合之first-touch預算表(genKLinesTpSl，惰性建置+Map快取)
  * 評估期單迴圈逐棒判斷conds觸發並沿calcOrders同式結算(settleOrderPnl)，摘要直接以calcOrdersSummarySimple計算，與官方全鏈(runStrategy→calcOrders→calcOrdersSummary)對應欄位嚴格相等
+ * 評估期之加速(輸出與逐棒判斷逐位相同): conds全為'and'且各th皆為數值時，各(key,方向,th)之觸發(該棒有值且比較為真)於session內惰性建為位元遮罩並跨次evaluate重用，觸發棒為各遮罩之AND；有'or'條件、th非數值或conds有洞時逐棒判斷；遮罩快取每個session至多32 MiB(以各遮罩之資料位元組〔約K線根數/8〕加固定開銷300位元組累計，使上限接近實際記憶體)，達上限後未快取者逐棒判斷；settings.unit之各數值欄皆為數值(buffer與units亦可未給)且unit與rule為一般物件時，同一組原值只於首見時檢測與以價格1試算，其後沿用(無效者每次皆throw)
  * 觸發語義與runStrategy等價: 任一cond序列於該棒缺值(NaN)即整棒跳過(等同僅於全部cond序列皆有值之共同時間點判斷)、'and'組須全真且'or'組至少一真、sym為'>'比大於否則比小於
  * 序列param須為有限數值，缺值以該時間點不存在表示; opt未給(undefined)視為{}(其後依欄位檢測)，給了而非一般物件(wsemi isPlainObj；含null、陣列、函數、類別實例)時throw(訊息為`invalid opt: must be an object`；1.1.70以前之簽章為buildStrategyFastSession(ott, opt)，舊呼叫之第一參數為函數亦以此訊息throw，不靜默錯位); opt.mode非'long'或'short'、arrOhlc或serieses無效時throw; evaluate之conds非有效陣列(含空陣列, 同runStrategy)或cond.key不在serieses時throw
  * evaluate之settings給unit({rule,buffer,units}，見calcBaseUnitQuantity)時，各單之uTrade改為依基礎單位之名義(units×q0(進場價)×進場價，不使用settings.uTrade)、uFee為rFee×該單uTrade，與runStrategy之settings.unit同義；未給(undefined或null)unit時行為與輸出不變；unit給了而無效(不是物件、rule之stepSize與minQty與minNotional非正數、buffer非非負數、units非正整數，數字字串視同數字)時throw，且先於任何進場；最大持倉名義(uTradeAllMax)是否超過settings.uIni不檢，由呼叫端以摘要自行比較
@@ -113,7 +188,9 @@ let buildStrategyFastSession = (opt = {}) => {
     let timeOhlcEnd = n > 0 ? time[n - 1] : ''
 
     //kpAligned, 各因子序列轉K棒對位Float64Array(缺值填NaN), 序列中不屬K棒之時間點不影響觸發(runStrategy亦僅於K棒時間判斷)
+    //kpMaskByArr, 各對位序列之觸發遮罩快取([比小於之Map, 比大於之Map], 鍵為th), 只登錄本函數所建之對位序列(建置後不再改動, 故遮罩可跨次evaluate重用)
     let kpAligned = {}
+    let kpMaskByArr = new Map()
     for (let key of Object.keys(serieses)) {
         let arr = new Float64Array(n).fill(NaN)
         for (let v of serieses[key]) {
@@ -123,6 +200,51 @@ let buildStrategyFastSession = (opt = {}) => {
             }
         }
         kpAligned[key] = arr
+        kpMaskByArr.set(arr, [new Map(), new Map()])
+    }
+
+    //nw, 遮罩之32位元字數
+    let nw = (n + 31) >>> 5
+
+    //nbMask, 每個遮罩快取項之累計位元組數(資料位元組 + 固定開銷)
+    let nbMask = nw * 4 + MASK_ENTRY_OVERHEAD_BYTES
+
+    //maskBytes, 已快取之遮罩項之累計位元組數(上限MASK_CACHE_MAX_BYTES)
+    let maskBytes = 0
+
+    //getMask, 取(對位序列, 方向, th)之觸發遮罩(惰性建置+快取): 第i位元為1代表該棒有值且比較為真(sym為'>'比大於, 否則比小於; 缺值NaN之比較恆為false);
+    //  只用於th為數值者(Map之鍵依SameValueZero, 0與-0同鍵而比較結果亦同, NaN之比較恆為false); arr非本session所建之對位序列或已達快取上限時回傳null(呼叫端改走逐棒迴圈)
+    let getMask = (arr, gt, th) => {
+        let kp = kpMaskByArr.get(arr)
+        if (kp === undefined) {
+            return null
+        }
+        let mp = kp[gt ? 1 : 0]
+        let m = mp.get(th)
+        if (m !== undefined) {
+            return m
+        }
+        if (maskBytes + nbMask > MASK_CACHE_MAX_BYTES) {
+            return null
+        }
+        m = new Uint32Array(nw)
+        if (gt) {
+            for (let i = 0; i < n; i++) {
+                if (arr[i] > th) {
+                    m[i >>> 5] |= (1 << (i & 31))
+                }
+            }
+        }
+        else {
+            for (let i = 0; i < n; i++) {
+                if (arr[i] < th) {
+                    m[i >>> 5] |= (1 << (i & 31))
+                }
+            }
+        }
+        mp.set(th, m)
+        maskBytes += nbMask
+        return m
     }
 
     //kpFirstTouch, 各(tp,sl)組合之first-touch表快取(惰性建置)
@@ -139,6 +261,9 @@ let buildStrategyFastSession = (opt = {}) => {
 
     //kpBu, 各基礎單位選項之名義函數(同key跨次evaluate重用其價格快取)
     let kpBu = new Map()
+
+    //kpBuNum, settings.unit之數值鍵(readUnitNum之nk)→已檢測之名義函數(即kpBu內者): 同一組原值之檢測結果必相同, 首見時經buildBaseUnitNotional檢測(無效即throw而不登錄), 其後免重做檢測與以價格1試算
+    let kpBuNum = new Map()
 
     //預建
     let tpsls = get(opt, 'tpsls', [])
@@ -165,15 +290,25 @@ let buildStrategyFastSession = (opt = {}) => {
         let st = get(input, 'settings', {})
 
         //bu, 依基礎單位定每單名義(settings.unit), 未給(undefined或null)為null, 給了而無效於此throw(先於任何進場); 同key跨次重用其價格快取
+        //  數值欄皆為數值(buffer與units亦可未給)且unit與rule為一般物件者, 以原值之數值鍵(kpBuNum)取用已檢測者, 首見時才經buildBaseUnitNotional檢測; 其餘照原式每次檢測
         let unit = get(st, 'unit', null)
         let bu = null
         if (unit !== null) {
-            bu = buildBaseUnitNotional(unit, 'settings.unit')
-            if (kpBu.has(bu.key)) {
-                bu = kpBu.get(bu.key)
+            let un = readUnitNum(unit)
+            if (un !== null) {
+                bu = kpBuNum.get(un.nk)
             }
-            else {
-                kpBu.set(bu.key, bu)
+            if (bu === undefined || bu === null) {
+                bu = buildBaseUnitNotional(un !== null ? un.snap : unit, 'settings.unit')
+                if (kpBu.has(bu.key)) {
+                    bu = kpBu.get(bu.key)
+                }
+                else {
+                    kpBu.set(bu.key, bu)
+                }
+                if (un !== null) {
+                    kpBuNum.set(un.nk, bu)
+                }
             }
         }
 
@@ -214,36 +349,89 @@ let buildStrategyFastSession = (opt = {}) => {
             }
             return { arr, gt: sym === '>', th, isOr: opr === 'or' }
         })
-        //orders, 逐棒判斷觸發與結算(依timeStart升序產生, 累計順序與calcOrders一致)
+
+        //ms, 全部條件皆為'and'且th皆為數值時各條件之觸發遮罩(依cs之順序); 有'or'條件、th非數值、conds有洞、或任一遮罩不可得(見getMask)時為null, 改走逐棒判斷(原式)
+        let ms = null
+        if (isMaskable(cs)) {
+            ms = []
+            for (let c of cs) {
+                let m = getMask(c.arr, c.gt, c.th)
+                if (m === null) {
+                    ms = null
+                    break
+                }
+                ms.push(m)
+            }
+        }
+
+        //nextFrom, 自第i0棒起(含)之下一個觸發棒之index, 無則回傳-1
+        let nextFrom
+        if (ms !== null) {
+
+            //遮罩: 各條件之遮罩逐字AND(皆為'and'故須全真; 缺值棒之位元恆為0), 取不小於i0之最低位元(升序, 同逐棒迴圈之順序)
+            let nm = ms.length
+            let m0 = ms[0]
+            nextFrom = (i0) => {
+                let w0 = i0 >>> 5
+                for (let w = w0; w < nw; w++) {
+                    let x = m0[w]
+                    for (let j = 1; j < nm; j++) {
+                        x &= ms[j][w]
+                    }
+                    if (w === w0) {
+                        x &= (-1 << (i0 & 31))
+                    }
+                    if (x !== 0) {
+                        return (w << 5) + (31 - Math.clz32(x & -x))
+                    }
+                }
+                return -1
+            }
+
+        }
+        else {
+
+            //逐棒判斷(原式): 自i0起逐棒判斷, 於觸發棒停止; 判斷之時點與次序同原逐棒迴圈(前一觸發棒結算之後才判斷其後之棒)
+            nextFrom = (i0) => {
+                for (let i = i0; i < n; i++) {
+
+                    //bTrigger, 任一cond於該棒缺值(NaN)即整棒跳過(等同runStrategy僅於全部cond序列皆有值之共同時間點判斷)
+                    //  'and'組須全真(空組無約束), 'or'組至少一真(無or組不約束), 與runStrategy合成邏輯同構
+                    let bSkip = false
+                    let okAnd = true
+                    let hasOr = false
+                    let okOr = false
+                    for (let c of cs) {
+                        let y = c.arr[i]
+                        if (Number.isNaN(y)) {
+                            bSkip = true
+                            break
+                        }
+                        let b = c.gt ? y > c.th : y < c.th
+                        if (c.isOr) {
+                            hasOr = true
+                            okOr = okOr || b
+                        }
+                        else {
+                            okAnd = okAnd && b
+                        }
+                    }
+                    if (bSkip || !okAnd || (hasOr && !okOr)) {
+                        continue
+                    }
+
+                    return i
+                }
+                return -1
+            }
+
+        }
+
+        //orders, 依序取觸發棒結算(依timeStart升序產生, 累計順序與calcOrders一致)
         let orders = []
         let uEquity = uIni
         let uCumu = 0
-        for (let i = 0; i < n; i++) {
-
-            //bTrigger, 任一cond於該棒缺值(NaN)即整棒跳過(等同runStrategy僅於全部cond序列皆有值之共同時間點判斷)
-            //  'and'組須全真(空組無約束), 'or'組至少一真(無or組不約束), 與runStrategy合成邏輯同構
-            let bSkip = false
-            let okAnd = true
-            let hasOr = false
-            let okOr = false
-            for (let c of cs) {
-                let y = c.arr[i]
-                if (Number.isNaN(y)) {
-                    bSkip = true
-                    break
-                }
-                let b = c.gt ? y > c.th : y < c.th
-                if (c.isOr) {
-                    hasOr = true
-                    okOr = okOr || b
-                }
-                else {
-                    okAnd = okAnd && b
-                }
-            }
-            if (bSkip || !okAnd || (hasOr && !okOr)) {
-                continue
-            }
+        for (let i = nextFrom(0); i >= 0; i = nextFrom(i + 1)) {
 
             //進場, 該棒Close
             let c0 = C[i]
