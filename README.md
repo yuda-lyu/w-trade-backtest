@@ -8,14 +8,82 @@ A tool for trade backtest.
 [![npm download](https://img.shields.io/npm/dm/w-trade-backtest.svg)](https://npmjs.org/package/w-trade-backtest) 
 [![jsdelivr download](https://img.shields.io/jsdelivr/npm/hm/w-trade-backtest.svg)](https://www.jsdelivr.com/package/npm/w-trade-backtest)
 
-## Documentation
-To view documentation or get support, visit [docs](https://yuda-lyu.github.io/w-trade-backtest/global.html).
+## 定位
+交易策略之回測、訂單結算與績效摘要工具
+
+## 何時用 / 不適用
+- 適用:給定 K 線與因子序列,以進場條件(`sym`、`th`、`and`/`or`)與止盈止損回測單一或多個策略,取得訂單與績效摘要(勝率、最大回撤、夏普值、等效年化)
+- 適用:已有下單清單(各筆含 `mode`、`timeStart`、`priceStart`、`uTrade`、`uFee`、`priceTakeProfit`、`priceStopLoss`),依 K 線結算止盈止損與盈虧後重算摘要(`calcOrders`、`calcSummary`)
+- 適用:輸出 HTML 回測報告(權益曲線、訂單表、時間軸;開啟報告時由 CDN 載入圖表函式庫,需網路)
+- 適用:求解時重複評估同一段 K 線之多組條件(`buildStrategyFastSession`,回傳精簡摘要,不含最大回撤與夏普值),或依交易所規則算下單之基礎單位(`calcBaseUnitQuantity`)
+- 不適用:門檻與止盈止損之最佳化求解請用 w-trade-solve;自抓行情到建置策略庫之整套流程請用 w-trade-strategy
+- 不適用:因子與技術指標之計算請用 w-data-trade;本套件只依給定之 K 線模擬結算,不連交易所、不送實際訂單
+
+## API 一覽
+<!-- wpt:api:start files=WTradeBacktest.mjs -->
+
+| 名稱 | 參數 | 說明 |
+| --- | --- | --- |
+| WTradeBacktest.runStrategy | ott, strategy, funGetSeries, [opt], [opt.withCalcOrderProfitOrLoss], [opt.withSummary] | 執行單一策略回測 |
+| WTradeBacktest.runStrategies | ott, strategies, funGetSeries, [opt], [opt.withCalcOrderProfitOrLoss], [opt.withSummary] | 執行多策略回測 |
+| WTradeBacktest.runStrategiesAndBacktest | ott, fdOhlc, fdParam, strategies, timeStart, timeEnd, fdTest, [opt], [opt.writeOrders], [opt.writeSummary], [opt.writeReport] | 執行多策略回測並輸出訂單、摘要與報告檔案 |
+| WTradeBacktest.calcOrders | arrOhlc, orders, [opt], [opt.uIni] | 結算訂單，依K線序列判斷各下單之止盈止損觸發並計算盈虧 |
+| WTradeBacktest.calcOrdersRatio | ott, orders, [opt], [opt.intervalSec], [opt.timeBasis] | 計算各已平倉訂單之持倉天數與等效日盈虧比例 |
+| WTradeBacktest.calcOrdersSummary | uIni, ordersAll, timeOhlcStart, timeOhlcEnd, [opt], [opt.intervalSec], [opt.timeBasis] | 統計全部訂單之回測摘要 |
+| WTradeBacktest.calcOrdersSummarySimple | uIni, ordersAll, timeOhlcStart, timeOhlcEnd, [opt], [opt.skipSort], [opt.intervalSec], [opt.timeBasis] | 統計全部訂單之精簡版回測摘要 |
+| WTradeBacktest.calcSummary | ott, uIni, orders, timeOhlcStart, timeOhlcEnd, [opt], [opt.intervalSec], [opt.timeBasis] | 基於全部交易單重算累積收益並統計回測摘要 |
+| WTradeBacktest.closeAndSummaryOrders | ott, fdOhlc, fdParam, uIni, timeOhlcStart, timeOhlcEnd, keyOhlc, ordersSubmit, fdTest, [opt], [opt.writeOrders], [opt.writeSummary], [opt.writeReport], [opt.intervalSec], [opt.timeBasis] | 結算下單清單並輸出訂單、摘要與報告檔案 |
+| WTradeBacktest.genReport | ott, fpOrders, [opt], [opt.fpOut], [opt.name], [opt.uIni], [opt.timeOhlcStart], [opt.timeOhlcEnd], [opt.withWriteSummary], [opt.intervalSec], [opt.timeBasis] | 由orders.json產製績效html報表 |
+| WTradeBacktest.genReportCore | r, fpOut | 產出html回測報告 |
+| WTradeBacktest.genKLinesTpSl | arrOhlc, [opt], opt.tp, opt.sl, [opt.mode] | 計算各K線進場後之止盈止損先觸結果 |
+| WTradeBacktest.buildKLinesTpSl | fdOhlc, fdParam, fpJson, [opt], opt.keyOhlc, opt.ts, opt.te, [opt.tps], [opt.modes] | 建置各K線與各止盈止損組合之先觸結果快取檔 |
+| WTradeBacktest.loadKLinesTpSl | fpJson | 載入止盈止損先觸結果快取檔並提供訂單重建 |
+| WTradeBacktest.buildStrategyFastSession | opt, opt.arrOhlc, opt.mode, opt.serieses, [opt.tpsls] | 建立策略快速評估session，供求解熱路徑(如RGA/PSO目標函數)重複評估同一K線窗之不同條件組合 |
+| WTradeBacktest.calcBaseUnitQuantity | price, rule, [opt], [opt.buffer], [opt.units] | 計算交易所規則下之基礎單位數量(最小可下單數量)與其名義價值 |
+
+<!-- wpt:api:end -->
 
 ## Installation
 
 ### Using npm(ES6 module):
 ```alias
 npm i w-trade-backtest
+```
+
+## 用法
+以 4 根 4hr K 線回測一個做多策略(不讀檔、不連網;`ott` 為時區時間函數,由呼叫端傳入):
+```js
+import WTradeBacktest from 'w-trade-backtest'
+import ott from 'w-trade-backtest/src/ott.mjs'
+
+//K 線與進場訊號序列(實務上由檔案或資料庫取得)
+let arrOhlc = [
+    { time: '2020-01-01T00:00:00', Open: 100, High: 101, Low: 99, Close: 100 },
+    { time: '2020-01-01T04:00:00', Open: 100, High: 106, Low: 100, Close: 105 },
+    { time: '2020-01-01T08:00:00', Open: 105, High: 107, Low: 102, Close: 103 },
+    { time: '2020-01-01T12:00:00', Open: 103, High: 104, Low: 94, Close: 95 },
+]
+let arrSig = [
+    { time: '2020-01-01T00:00:00', param: 1 },
+    { time: '2020-01-01T04:00:00', param: 0 },
+    { time: '2020-01-01T08:00:00', param: 1 },
+    { time: '2020-01-01T12:00:00', param: 0 },
+]
+let funGetSeries = async (key) => (key === 'btc' ? arrOhlc : arrSig)
+
+//做多策略: sig > 0.5 時以收盤價進場, 止盈 5%、止損 3%、手續費 0.05%
+let strategy = {
+    mode: 'long',
+    keyOhlc: 'btc',
+    conds: [{ key: 'sig', sym: '>', th: 0.5, opr: 'and' }],
+    settings: { uIni: 1000, uTrade: 100, rTakeProfit: 0.05, rStopLoss: 0.03, rFee: 0.0005 },
+}
+
+let r = await WTradeBacktest.runStrategy(ott, strategy, funGetSeries)
+console.log(r.orders.map((o) => `${o.timeStart} ${o.priceStart}->${o.priceEnd} ${o.modeResult}`))
+// => [ '2020-01-01T00:00:00 100->105 profit', '2020-01-01T08:00:00 103->99.91 loss' ]
+console.log(r.summary.numTrade, r.summary.rWin, r.summary.uEquityFinal)
+// => 2 50.00% 1001.8
 ```
 
 #### Example:
@@ -239,7 +307,7 @@ console.log(ottNy('2026-07-15T12:00:00').valueOf())
 // => 1784131200000
 ```
 
-#### Breaking changes:
+## Breaking changes
 - `ott(input)`(src/ott.mjs): 帶時差之字串改依其所示之時刻(先前`'…T20:00:00+08:00'`得台北12:00、`'Z'`與`'+00:00'`視為台北牆鐘); 不存在之日期與wsemi時間判斷函數不收之寫法改回傳無效之dayjs物件(先前進位或寬鬆解析, 如`'2020-02-30T00:00:00'`得03-01); 年份0000~0099不再對映為1900~1999; 台北牆鐘之年份超出0000~9999者回傳無效物件; 重疊時段(1895-12-31T23:54~23:59、1945-09-21T00:00~00:59、1946~1979日光節約結束)取較早之時刻(先前取較晚); 主機時區有日光節約或整日跳過之日時, `format()`、`valueOf()`與兩個ott物件之間之`diff()`改為正確且不隨主機時區(先前偏移, 如倫敦主機之valueOf偏1小時、紐約主機之小數日差隨季節差1小時); 回傳物件不再帶dayjs timezone外掛之時區標記, `offsetName()`改為主機時區之名稱(先前為台北), `startOf`、`endOf`改走dayjs核心而沿用原物件之偏移(先前經timezone外掛依台北重算偏移而隨主機時區; 1979年以前跨台北切換者偏移不同); dayjs物件之`valueOf`拋錯或非數字者改回無效物件(先前拋錯).
 - 回測天數btDays(calcOrdersSummary、calcOrdersSummarySimple、calcSummary等)、`timeBasis: 'span'`之持倉天數dayHold與closeAndSummaryOrders之區間檢查改以兩時間標籤之牆鐘差計: 台北午夜不存在之20日(1937-10-01與1946~1961、1974、1975、1979之日光節約起始日)起訖者之btDays、dayHold與區間檢查改為正確(先前差1日或少1小時而拒絕合法區間); 兩標籤一帶時差一不帶、或任一無效時btDays與dayHold為NaN.
 - closeAndSummaryOrders: timeOhlcStart或timeOhlcEnd非不帶時差之秒時間字串(wsemi istime, 含不存在之日期、空字串、非字串、日時間、毫秒時間、帶時差者)改於讀取數據之前以`invalid timeOhlcStart: must be a time string 'YYYY-MM-DDTHH:mm:ss'`(或timeOhlcEnd)reject(先前空字串與非字串為含輸入值之`invalid timeOhlcStart[…]`, 不存在之日期進位後通過區間檢查, 其餘於讀取數據時才由w-data-tdprovide拒絕或以區間檢查之訊息拒絕).
@@ -254,3 +322,6 @@ console.log(ottNy('2026-07-15T12:00:00').valueOf())
 | calcDayHoldSpan(src/barTime.mjs) | `calcDayHoldSpan(ott, timeStart, timeEnd)` | `calcDayHoldSpan(timeStart, timeEnd)` | `invalid timeStart: must be a time string` |
 
   另: calcOrdersSummary、calcOrdersSummarySimple之uIni非正數(wsemi ispnum)亦以上列訊息throw(calcOrdersSummarySimple新增此檢查; calcOrdersSummary之訊息由含輸入值之`uIni[…] is not a positive number`改為上列); buildStrategyFastSession之opt非一般物件(含null、陣列、函數)以上列訊息throw(先前依其欄位以`invalid opt.mode[…]`等throw). runStrategy、runStrategies、calcOrdersRatio、calcSummary、genReport等仍收ott; calcDayHoldOpen仍收ott.
+
+## Documentation
+To view documentation or get support, visit [docs](https://yuda-lyu.github.io/w-trade-backtest/global.html).

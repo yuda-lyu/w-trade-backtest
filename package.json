@@ -1,13 +1,14 @@
 {
   "name": "w-trade-backtest",
-  "version": "1.1.75",
+  "version": "1.1.76",
+  "description": "交易策略之回測、訂單結算與績效摘要工具",
   "main": "dist/w-trade-backtest.umd.js",
   "dependencies": {
-    "w-data-tdprovide": "^1.0.76",
-    "wsemi": "^1.9.106"
+    "w-data-tdprovide": "^1.0.77",
+    "wsemi": "^1.9.107"
   },
   "devDependencies": {
-    "w-package-tools": "^1.1.36"
+    "w-package-tools": "^1.1.37"
   },
   "scripts": {
     "test": "mocha --parallel \"test/*.test.mjs\" --timeout 180000",
@@ -21,7 +22,13 @@
     "package",
     "tool",
     "csv",
-    "nodejs"
+    "nodejs",
+    "trade",
+    "backtest",
+    "strategy",
+    "回測",
+    "交易策略",
+    "績效分析"
   ],
   "author": "yuda-lyu(semisphere)",
   "license": "MIT"
