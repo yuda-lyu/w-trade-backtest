@@ -1,13 +1,13 @@
 {
   "name": "w-trade-backtest",
-  "version": "1.1.74",
+  "version": "1.1.75",
   "main": "dist/w-trade-backtest.umd.js",
   "dependencies": {
-    "w-data-tdprovide": "^1.0.75",
-    "wsemi": "^1.9.104"
+    "w-data-tdprovide": "^1.0.76",
+    "wsemi": "^1.9.106"
   },
   "devDependencies": {
-    "w-package-tools": "^1.1.35"
+    "w-package-tools": "^1.1.36"
   },
   "scripts": {
     "test": "mocha --parallel \"test/*.test.mjs\" --timeout 180000",
