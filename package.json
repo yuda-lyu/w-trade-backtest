@@ -1,11 +1,11 @@
 {
   "name": "w-trade-backtest",
-  "version": "1.1.85",
+  "version": "1.1.86",
   "description": "交易策略之回測、訂單結算與績效摘要工具",
   "main": "dist/w-trade-backtest.umd.js",
   "dependencies": {
-    "w-data-tdprovide": "^1.0.86",
-    "wsemi": "^1.9.118"
+    "w-data-tdprovide": "^1.0.87",
+    "wsemi": "^1.9.119"
   },
   "devDependencies": {
     "w-package-tools": "^1.1.41"
