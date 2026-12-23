@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#buildBaseUnitNotional">buildBaseUnitNotional</a></li><li><a href="global.html#buildKLinesTpSl">buildKLinesTpSl</a></li><li><a href="global.html#buildOtt">buildOtt</a></li><li><a href="global.html#buildStrategyFastSession">buildStrategyFastSession</a></li><li><a href="global.html#calcBaseUnitQuantity">calcBaseUnitQuantity</a></li><li><a href="global.html#calcBtDays">calcBtDays</a></li><li><a href="global.html#calcDayHoldOpen">calcDayHoldOpen</a></li><li><a href="global.html#calcDayHoldSpan">calcDayHoldSpan</a></li><li><a href="global.html#calcOrders">calcOrders</a></li><li><a href="global.html#calcOrdersRatio">calcOrdersRatio</a></li><li><a href="global.html#calcOrdersSummary">calcOrdersSummary</a></li><li><a href="global.html#calcOrdersSummarySimple">calcOrdersSummarySimple</a></li><li><a href="global.html#calcSummary">calcSummary</a></li><li><a href="global.html#closeAndSummaryOrders">closeAndSummaryOrders</a></li><li><a href="global.html#genKLinesTpSl">genKLinesTpSl</a></li><li><a href="global.html#genReport">genReport</a></li><li><a href="global.html#genReportCore">genReportCore</a></li><li><a href="global.html#loadKLinesTpSl">loadKLinesTpSl</a></li><li><a href="global.html#ott">ott</a></li><li><a href="global.html#parseBarTime">parseBarTime</a></li><li><a href="global.html#parseNum">parseNum</a></li><li><a href="global.html#parseSettingsNum">parseSettingsNum</a></li><li><a href="global.html#runStrategies">runStrategies</a></li><li><a href="global.html#runStrategiesAndBacktest">runStrategiesAndBacktest</a></li><li><a href="global.html#runStrategy">runStrategy</a></li><li><a href="global.html#settleOrderPnl">settleOrderPnl</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#buildBaseUnitNotional">buildBaseUnitNotional</a></li><li><a href="global.html#buildKLinesTpSl">buildKLinesTpSl</a></li><li><a href="global.html#buildOtt">buildOtt</a></li><li><a href="global.html#buildStrategyFastSession">buildStrategyFastSession</a></li><li><a href="global.html#calcBaseUnitQuantity">calcBaseUnitQuantity</a></li><li><a href="global.html#calcBtDays">calcBtDays</a></li><li><a href="global.html#calcDayHoldOpen">calcDayHoldOpen</a></li><li><a href="global.html#calcDayHoldSpan">calcDayHoldSpan</a></li><li><a href="global.html#calcOrders">calcOrders</a></li><li><a href="global.html#calcOrdersRatio">calcOrdersRatio</a></li><li><a href="global.html#calcOrdersSummary">calcOrdersSummary</a></li><li><a href="global.html#calcOrdersSummarySimple">calcOrdersSummarySimple</a></li><li><a href="global.html#calcSummary">calcSummary</a></li><li><a href="global.html#closeAndSummaryOrders">closeAndSummaryOrders</a></li><li><a href="global.html#genKLinesTpSl">genKLinesTpSl</a></li><li><a href="global.html#genReport">genReport</a></li><li><a href="global.html#genReportCore">genReportCore</a></li><li><a href="global.html#genReportHtml">genReportHtml</a></li><li><a href="global.html#getSettingsReqKeys">getSettingsReqKeys</a></li><li><a href="global.html#loadKLinesTpSl">loadKLinesTpSl</a></li><li><a href="global.html#ott">ott</a></li><li><a href="global.html#parseBarTime">parseBarTime</a></li><li><a href="global.html#parseCond">parseCond</a></li><li><a href="global.html#parseMode">parseMode</a></li><li><a href="global.html#parseNum">parseNum</a></li><li><a href="global.html#parseNumReq">parseNumReq</a></li><li><a href="global.html#parseSettingsNum">parseSettingsNum</a></li><li><a href="global.html#readNumOpt">readNumOpt</a></li><li><a href="global.html#readStrategy">readStrategy</a></li><li><a href="global.html#runStrategies">runStrategies</a></li><li><a href="global.html#runStrategiesAndBacktest">runStrategiesAndBacktest</a></li><li><a href="global.html#runStrategy">runStrategy</a></li><li><a href="global.html#settleOrderPnl">settleOrderPnl</a></li><li><a href="global.html#toJson">toJson</a></li><li><a href="global.html#writeText">writeText</a></li></ul>
     
 </nav>
 
@@ -45,7 +45,7 @@
     
     <section>
         <article>
-            <pre class="prettyprint source linenums"><code>import isobj from 'wsemi/src/isobj.mjs'
+            <pre class="prettyprint source linenums"><code>import isPlainObj from 'wsemi/src/isPlainObj.mjs'
 import isenum from 'wsemi/src/isenum.mjs'
 import iseint from 'wsemi/src/iseint.mjs'
 import cdbl from 'wsemi/src/cdbl.mjs'
@@ -91,14 +91,8 @@ let ceilDiv = (a, b) => (a + b - 1n) / b
 //p10, 10的整數次方
 let p10 = (n) => 10n ** BigInt(n)
 
-//isPlainObject, 一般物件(跨套件規格O1): isobj為真且原型為Object.prototype或null, 類別實例、Date、Map、陣列、函數等皆非(內部用, 不入文件)
-let isPlainObject = (v) => {
-    if (!isobj(v)) {
-        return false
-    }
-    let p = Object.getPrototypeOf(v)
-    return p === Object.prototype || p === null
-}
+//isPlainObject, 一般物件(跨套件規格O1), 即wsemi isPlainObj: 物件字面值、Object.create(null)與其他執行環境(vm、iframe)之一般物件為真, 類別實例、Date、Map、陣列、函數等皆非(內部用, 不入文件)
+let isPlainObject = isPlainObj
 
 
 //parseBaseUnitPrice, 解析並檢測價格(內部用, 不入文件): 有效數字(isenum判定, 數字或數字字串)且大於0, 通過即以cdbl轉為Number後使用; 無效時throw(訊息不含輸入值), name為訊息所用之名稱
@@ -272,7 +266,7 @@ export default calcBaseUnitQuantity
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Wed Dec 23 2026 20:29:04 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Thu Dec 24 2026 05:23:46 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>

@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#buildBaseUnitNotional">buildBaseUnitNotional</a></li><li><a href="global.html#buildKLinesTpSl">buildKLinesTpSl</a></li><li><a href="global.html#buildOtt">buildOtt</a></li><li><a href="global.html#buildStrategyFastSession">buildStrategyFastSession</a></li><li><a href="global.html#calcBaseUnitQuantity">calcBaseUnitQuantity</a></li><li><a href="global.html#calcBtDays">calcBtDays</a></li><li><a href="global.html#calcDayHoldOpen">calcDayHoldOpen</a></li><li><a href="global.html#calcDayHoldSpan">calcDayHoldSpan</a></li><li><a href="global.html#calcOrders">calcOrders</a></li><li><a href="global.html#calcOrdersRatio">calcOrdersRatio</a></li><li><a href="global.html#calcOrdersSummary">calcOrdersSummary</a></li><li><a href="global.html#calcOrdersSummarySimple">calcOrdersSummarySimple</a></li><li><a href="global.html#calcSummary">calcSummary</a></li><li><a href="global.html#closeAndSummaryOrders">closeAndSummaryOrders</a></li><li><a href="global.html#genKLinesTpSl">genKLinesTpSl</a></li><li><a href="global.html#genReport">genReport</a></li><li><a href="global.html#genReportCore">genReportCore</a></li><li><a href="global.html#loadKLinesTpSl">loadKLinesTpSl</a></li><li><a href="global.html#ott">ott</a></li><li><a href="global.html#parseBarTime">parseBarTime</a></li><li><a href="global.html#parseNum">parseNum</a></li><li><a href="global.html#parseSettingsNum">parseSettingsNum</a></li><li><a href="global.html#runStrategies">runStrategies</a></li><li><a href="global.html#runStrategiesAndBacktest">runStrategiesAndBacktest</a></li><li><a href="global.html#runStrategy">runStrategy</a></li><li><a href="global.html#settleOrderPnl">settleOrderPnl</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#buildBaseUnitNotional">buildBaseUnitNotional</a></li><li><a href="global.html#buildKLinesTpSl">buildKLinesTpSl</a></li><li><a href="global.html#buildOtt">buildOtt</a></li><li><a href="global.html#buildStrategyFastSession">buildStrategyFastSession</a></li><li><a href="global.html#calcBaseUnitQuantity">calcBaseUnitQuantity</a></li><li><a href="global.html#calcBtDays">calcBtDays</a></li><li><a href="global.html#calcDayHoldOpen">calcDayHoldOpen</a></li><li><a href="global.html#calcDayHoldSpan">calcDayHoldSpan</a></li><li><a href="global.html#calcOrders">calcOrders</a></li><li><a href="global.html#calcOrdersRatio">calcOrdersRatio</a></li><li><a href="global.html#calcOrdersSummary">calcOrdersSummary</a></li><li><a href="global.html#calcOrdersSummarySimple">calcOrdersSummarySimple</a></li><li><a href="global.html#calcSummary">calcSummary</a></li><li><a href="global.html#closeAndSummaryOrders">closeAndSummaryOrders</a></li><li><a href="global.html#genKLinesTpSl">genKLinesTpSl</a></li><li><a href="global.html#genReport">genReport</a></li><li><a href="global.html#genReportCore">genReportCore</a></li><li><a href="global.html#genReportHtml">genReportHtml</a></li><li><a href="global.html#getSettingsReqKeys">getSettingsReqKeys</a></li><li><a href="global.html#loadKLinesTpSl">loadKLinesTpSl</a></li><li><a href="global.html#ott">ott</a></li><li><a href="global.html#parseBarTime">parseBarTime</a></li><li><a href="global.html#parseCond">parseCond</a></li><li><a href="global.html#parseMode">parseMode</a></li><li><a href="global.html#parseNum">parseNum</a></li><li><a href="global.html#parseNumReq">parseNumReq</a></li><li><a href="global.html#parseSettingsNum">parseSettingsNum</a></li><li><a href="global.html#readNumOpt">readNumOpt</a></li><li><a href="global.html#readStrategy">readStrategy</a></li><li><a href="global.html#runStrategies">runStrategies</a></li><li><a href="global.html#runStrategiesAndBacktest">runStrategiesAndBacktest</a></li><li><a href="global.html#runStrategy">runStrategy</a></li><li><a href="global.html#settleOrderPnl">settleOrderPnl</a></li><li><a href="global.html#toJson">toJson</a></li><li><a href="global.html#writeText">writeText</a></li></ul>
     
 </nav>
 
@@ -109,6 +109,7 @@ let parseNum = (v, kind, name, sub) => {
  * 供runStrategy與快速評估之settings、runStrategies之各策略settings共用，使各入口之檢測與轉型一致
  * 數值欄為uIni(正數)、uTrade(正數)、rTakeProfit(正數)、rStopLoss(正數)、rFee(非負數)，給了(非undefined與null)而無效即throw、不改用預設；通過即轉為Number(數字原樣、數字字串經cdbl)，其後只用回傳之轉換值；未給(undefined或null)者原樣回傳，由呼叫端取預設或維持原行為
  * opt.keys指定要檢測之欄(預設全部五欄)；opt.skipUTrade為true時uTrade不檢測而原樣回傳(settings給unit時各單名義依基礎單位，不使用uTrade)
+ * opt.reqKeys指定不可未給之欄(見getSettingsReqKeys)，其未給者亦throw(同一訊息)；opt.skipUTrade為true時uTrade不在此限
  * st非物件(undefined、null、字串等)視為各欄皆未給；各欄只讀取一次，不改寫呼叫端之物件
  *
  * @function
@@ -117,6 +118,7 @@ let parseNum = (v, kind, name, sub) => {
  * @param {Object} [opt={}] 輸入設定物件，預設{}
  * @param {Array} [opt.keys] 輸入要檢測之欄名陣列，預設全部五欄
  * @param {Boolean} [opt.skipUTrade=false] 輸入是否略過uTrade之檢測布林值，預設false
+ * @param {Array} [opt.reqKeys=[]] 輸入不可未給之欄名陣列，預設[]
  * @returns {Object} 回傳物件，內含opt.keys各欄之轉換值(未給者為原值)
  * @example
  *
@@ -127,13 +129,47 @@ let parseNum = (v, kind, name, sub) => {
 let parseSettingsNum = (st, name = 'settings', opt = {}) => {
     let keys = Array.isArray(opt.keys) ? opt.keys : ALL_KEYS
     let skipUTrade = opt.skipUTrade === true
+    let reqKeys = Array.isArray(opt.reqKeys) ? opt.reqKeys : null
     let src = (st !== null &amp;&amp; typeof st === 'object') ? st : {}
     let r = {}
     for (let k of keys) {
         let v = src[k]
-        r[k] = (k === 'uTrade' &amp;&amp; skipUTrade) ? v : parseNum(v, KINDS[k], name, k)
+        if (k === 'uTrade' &amp;&amp; skipUTrade) {
+            r[k] = v
+        }
+        else if (reqKeys !== null &amp;&amp; reqKeys.includes(k)) {
+            r[k] = parseNumReq(v, KINDS[k], `${name}.${k}`)
+        }
+        else {
+            r[k] = parseNum(v, KINDS[k], name, k)
+        }
     }
     return r
+}
+
+
+/**
+ * 取得計算摘要時所用而無預設值之settings數值欄(內部用, 不入聚合入口與文件)
+ *
+ * 供runStrategy與runStrategies共用；未給這些欄時摘要會以undefined運算而靜默失真(NaN)，故計算摘要前須拒收
+ * 不計算摘要者不使用這些欄，回傳空陣列；不結算訂單(withCalcOrderProfitOrLoss為false)時各單皆未平倉，摘要只用本金(uIni)與各單名義(uTrade)；結算時另用止盈止損比例(決定出場價)與手續費
+ * settings整個未給(或非物件、空物件)時各欄由runStrategy取預設，呼叫端不以本函數檢測
+ *
+ * @function
+ * @param {Boolean} withCalcOrderProfitOrLoss 輸入是否結算訂單布林值
+ * @param {Boolean} withSummary 輸入是否計算統計摘要布林值
+ * @returns {Array} 回傳欄名陣列
+ * @example
+ *
+ * console.log(getSettingsReqKeys(false, true))
+ * // => [ 'uIni', 'uTrade' ]
+ *
+ */
+let getSettingsReqKeys = (withCalcOrderProfitOrLoss, withSummary) => {
+    if (!withSummary) {
+        return []
+    }
+    return withCalcOrderProfitOrLoss ? ALL_KEYS : ['uIni', 'uTrade']
 }
 
 
@@ -141,7 +177,54 @@ let parseSettingsNum = (st, name = 'settings', opt = {}) => {
 let isGiven = (v) => v !== undefined &amp;&amp; v !== null
 
 
-export { parseNum, parseSettingsNum, isGiven }
+/**
+ * 解析並檢測必要之單一數值(內部用, 不入聚合入口與文件)
+ *
+ * 同parseNum，惟未給(undefined或null)者亦throw(同一訊息)，供函數之位置參數與無預設值之欄使用
+ *
+ * @function
+ * @param {*} v 輸入值
+ * @param {String} kind 輸入種類字串，'p'(正數)或'n'(非負數)
+ * @param {String} name 輸入錯誤訊息所用之名稱字串
+ * @returns {Number} 回傳轉換後之Number
+ * @example
+ *
+ * console.log(parseNumReq('1000', 'p', 'uIni'))
+ * // => 1000
+ *
+ */
+let parseNumReq = (v, kind, name) => {
+    if (!isGiven(v)) {
+        throw new Error(`invalid ${name}: must be ${DESCS[kind]}`)
+    }
+    return parseNum(v, kind, name)
+}
+
+
+/**
+ * 以選項讀取器讀取opt之單一數值鍵並轉型(內部用, 不入聚合入口與文件)
+ *
+ * 判準同parseNum：未給(undefined或null)回傳def，給了須為有效數字且符合kind，否則throw(訊息為`invalid opt.${key}: must be a positive number`或`… a non-negative number`，不含輸入值)；opt給了而非一般物件亦throw(wsemi getOptReader之rd.strict)
+ *
+ * @function
+ * @param {Function} rd 輸入wsemi getOptReader所建之讀取函數
+ * @param {String} key 輸入鍵名字串
+ * @param {*} def 輸入未給時之回傳值，為有效數字、undefined或null
+ * @param {String} kind 輸入種類字串，'p'(正數)或'n'(非負數)
+ * @returns {*} 回傳轉換後之Number，未給時為def
+ * @example
+ *
+ * console.log(readNumOpt(getOptReader('fn', { uIni: '500' }), 'uIni', 1000, 'p'))
+ * // => 500
+ *
+ */
+let readNumOpt = (rd, key, def, kind) => {
+    let range = kind === 'p' ? GT0 : MIN0
+    return parseNum(rd.strict(key, def, (v) => isenum(v, range), DESCS[kind]), kind, `opt.${key}`)
+}
+
+
+export { parseNum, parseNumReq, readNumOpt, parseSettingsNum, getSettingsReqKeys, isGiven }
 export default parseSettingsNum
 </code></pre>
         </article>
@@ -157,7 +240,7 @@ export default parseSettingsNum
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Wed Dec 23 2026 20:29:04 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Thu Dec 24 2026 05:23:46 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>

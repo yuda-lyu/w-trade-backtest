@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#buildBaseUnitNotional">buildBaseUnitNotional</a></li><li><a href="global.html#buildKLinesTpSl">buildKLinesTpSl</a></li><li><a href="global.html#buildOtt">buildOtt</a></li><li><a href="global.html#buildStrategyFastSession">buildStrategyFastSession</a></li><li><a href="global.html#calcBaseUnitQuantity">calcBaseUnitQuantity</a></li><li><a href="global.html#calcBtDays">calcBtDays</a></li><li><a href="global.html#calcDayHoldOpen">calcDayHoldOpen</a></li><li><a href="global.html#calcDayHoldSpan">calcDayHoldSpan</a></li><li><a href="global.html#calcOrders">calcOrders</a></li><li><a href="global.html#calcOrdersRatio">calcOrdersRatio</a></li><li><a href="global.html#calcOrdersSummary">calcOrdersSummary</a></li><li><a href="global.html#calcOrdersSummarySimple">calcOrdersSummarySimple</a></li><li><a href="global.html#calcSummary">calcSummary</a></li><li><a href="global.html#closeAndSummaryOrders">closeAndSummaryOrders</a></li><li><a href="global.html#genKLinesTpSl">genKLinesTpSl</a></li><li><a href="global.html#genReport">genReport</a></li><li><a href="global.html#genReportCore">genReportCore</a></li><li><a href="global.html#loadKLinesTpSl">loadKLinesTpSl</a></li><li><a href="global.html#ott">ott</a></li><li><a href="global.html#parseBarTime">parseBarTime</a></li><li><a href="global.html#parseNum">parseNum</a></li><li><a href="global.html#parseSettingsNum">parseSettingsNum</a></li><li><a href="global.html#runStrategies">runStrategies</a></li><li><a href="global.html#runStrategiesAndBacktest">runStrategiesAndBacktest</a></li><li><a href="global.html#runStrategy">runStrategy</a></li><li><a href="global.html#settleOrderPnl">settleOrderPnl</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#buildBaseUnitNotional">buildBaseUnitNotional</a></li><li><a href="global.html#buildKLinesTpSl">buildKLinesTpSl</a></li><li><a href="global.html#buildOtt">buildOtt</a></li><li><a href="global.html#buildStrategyFastSession">buildStrategyFastSession</a></li><li><a href="global.html#calcBaseUnitQuantity">calcBaseUnitQuantity</a></li><li><a href="global.html#calcBtDays">calcBtDays</a></li><li><a href="global.html#calcDayHoldOpen">calcDayHoldOpen</a></li><li><a href="global.html#calcDayHoldSpan">calcDayHoldSpan</a></li><li><a href="global.html#calcOrders">calcOrders</a></li><li><a href="global.html#calcOrdersRatio">calcOrdersRatio</a></li><li><a href="global.html#calcOrdersSummary">calcOrdersSummary</a></li><li><a href="global.html#calcOrdersSummarySimple">calcOrdersSummarySimple</a></li><li><a href="global.html#calcSummary">calcSummary</a></li><li><a href="global.html#closeAndSummaryOrders">closeAndSummaryOrders</a></li><li><a href="global.html#genKLinesTpSl">genKLinesTpSl</a></li><li><a href="global.html#genReport">genReport</a></li><li><a href="global.html#genReportCore">genReportCore</a></li><li><a href="global.html#genReportHtml">genReportHtml</a></li><li><a href="global.html#getSettingsReqKeys">getSettingsReqKeys</a></li><li><a href="global.html#loadKLinesTpSl">loadKLinesTpSl</a></li><li><a href="global.html#ott">ott</a></li><li><a href="global.html#parseBarTime">parseBarTime</a></li><li><a href="global.html#parseCond">parseCond</a></li><li><a href="global.html#parseMode">parseMode</a></li><li><a href="global.html#parseNum">parseNum</a></li><li><a href="global.html#parseNumReq">parseNumReq</a></li><li><a href="global.html#parseSettingsNum">parseSettingsNum</a></li><li><a href="global.html#readNumOpt">readNumOpt</a></li><li><a href="global.html#readStrategy">readStrategy</a></li><li><a href="global.html#runStrategies">runStrategies</a></li><li><a href="global.html#runStrategiesAndBacktest">runStrategiesAndBacktest</a></li><li><a href="global.html#runStrategy">runStrategy</a></li><li><a href="global.html#settleOrderPnl">settleOrderPnl</a></li><li><a href="global.html#toJson">toJson</a></li><li><a href="global.html#writeText">writeText</a></li></ul>
     
 </nav>
 
@@ -380,14 +380,15 @@ console.log(bu2.unit)
 各組合以<code>${mode}_${tpsl}</code>為key存入各根K線，win為1(止盈先觸)、0(止損先觸)或-1(至區間末仍未結)
 timeEnd於建置時由hold位移換算為絕對時間，故下游查表即得而不需位置索引，未結者為null
 僅存win、timeEnd與各根close，盈虧由下游loadKLinesTpSl之ordersFromBars以close與手續費重算
-fdOhlc或fdParam非資料夾、fpJson或opt.keyOhlc非有效字串、opt.ts或opt.te非時間字串時throw</p>
+opt.tps各元素須為正數，收數字或數字字串並轉為Number(meta.tps與組合之key皆用轉換值)；opt.modes各元素須為'long'或'short'；兩者未給(undefined或null)用預設，給了而不是陣列或任一元素無效時reject(訊息如<code>invalid opt.modes[0]: must be one of 'long', 'short'</code>)
+fdOhlc或fdParam非資料夾、fpJson非有效檔案路徑(wsemi chkPath)、opt.keyOhlc非有效字串、opt.ts或opt.te非時間字串、opt.tps或opt.modes無效時reject，且先於讀取數據與寫檔；fpJson寫出失敗時reject，訊息為<code>invalid fpJson: must allow writing files</code></p>
 <p>Unit Test: <a href="https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs">Github</a></p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="buildKLinesTpSl.mjs.html">buildKLinesTpSl.mjs</a>, <a href="buildKLinesTpSl.mjs.html#line72">line 72</a>
+        <a href="buildKLinesTpSl.mjs.html">buildKLinesTpSl.mjs</a>, <a href="buildKLinesTpSl.mjs.html#line77">line 77</a>
     </li></ul></dd>
     
 
@@ -815,7 +816,7 @@ console.log(r.bars['2020-01-01T12:00:00'])
                 </td>
             
 
-            <td class="description last"><p>輸入止盈止損百分比數值陣列，如5代表止盈與止損皆5%，預設[4,5,6,7,8,9,10]</p></td>
+            <td class="description last"><p>輸入止盈止損百分比正數陣列，如5代表止盈與止損皆5%，預設[4,5,6,7,8,9,10]</p></td>
         </tr>
 
     
@@ -1115,11 +1116,12 @@ console.log(buildOtt('Europe/London')('2026-01-15T12:00:00Z').format('YYYY-MM-DD
     <dd class="tag-description"><ul class="dummy"><li><p>建立策略快速評估session，供求解熱路徑(如RGA/PSO目標函數)重複評估同一K線窗之不同條件組合</p>
 <p>建置期一次攤提runStrategy每次呼叫都要重建的不變量: 各因子{time,param}序列轉為K棒對位Float64Array(缺值填NaN)、各(tp,sl)組合之first-touch預算表(genKLinesTpSl，惰性建置+Map快取)
 評估期單迴圈逐棒判斷conds觸發並沿calcOrders同式結算(settleOrderPnl)，摘要直接以calcOrdersSummarySimple計算，與官方全鏈(runStrategy→calcOrders→calcOrdersSummary)對應欄位嚴格相等
-評估期之加速(輸出與逐棒判斷逐位相同): conds全為'and'且各th皆為數值時，各(key,方向,th)之觸發(該棒有值且比較為真)於session內惰性建為位元遮罩並跨次evaluate重用，觸發棒為各遮罩之AND；有'or'條件、th非數值或conds有洞時逐棒判斷；遮罩快取每個session至多32 MiB(以各遮罩之資料位元組〔約K線根數/8〕加固定開銷300位元組累計，使上限接近實際記憶體)，達上限後未快取者逐棒判斷；settings.unit之各數值欄皆為數值(buffer與units亦可未給)且unit與rule為一般物件時，同一組原值只於首見時檢測與以價格1試算，其後沿用(無效者每次皆throw)
-觸發語義與runStrategy等價: 任一cond序列於該棒缺值(NaN)即整棒跳過(等同僅於全部cond序列皆有值之共同時間點判斷)、'and'組須全真且'or'組至少一真、sym為'&gt;'比大於否則比小於
-序列param須為有限數值，缺值以該時間點不存在表示; opt未給(undefined)視為{}(其後依欄位檢測)，給了而非一般物件(wsemi isPlainObj；含null、陣列、函數、類別實例)時throw(訊息為<code>invalid opt: must be an object</code>；1.1.70以前之簽章為buildStrategyFastSession(ott, opt)，舊呼叫之第一參數為函數亦以此訊息throw，不靜默錯位); opt.mode非'long'或'short'、arrOhlc或serieses無效時throw; evaluate之conds非有效陣列(含空陣列, 同runStrategy)或cond.key不在serieses時throw
+評估期之加速(輸出與逐棒判斷逐位相同): conds全為'and'時，各(key,方向,th)之觸發(該棒有值且比較為真)於session內惰性建為位元遮罩並跨次evaluate重用，觸發棒為各遮罩之AND；有'or'條件或conds有洞時逐棒判斷；遮罩快取每個session至多32 MiB(以各遮罩之資料位元組〔約K線根數/8〕加固定開銷300位元組累計，使上限接近實際記憶體)，達上限後未快取者逐棒判斷；settings.unit之各數值欄皆為數值(buffer與units亦可未給)且unit與rule為一般物件時，同一組原值只於首見時檢測與以價格1試算，其後沿用(無效者每次皆throw)
+觸發語義與runStrategy等價: 任一cond序列於該棒缺值(NaN)即整棒跳過(等同僅於全部cond序列皆有值之共同時間點判斷)、'and'組須全真且'or'組至少一真、sym為'&gt;'比大於、'&lt;'比小於
+evaluate之conds各元素之sym未給(undefined)為'&gt;'，給了須為'&gt;'或'&lt;'；th未給(undefined或null)為0，給了須為有效數字(數字或數字字串，數字字串轉為Number後比較)；其餘throw且先於任何進場，訊息為<code>invalid conds[索引].sym: must be one of '&gt;', '&lt;'</code>或<code>invalid conds[索引].th: must be a finite number</code>(與runStrategy同一檢測函數)
+序列param須為有限數值，缺值以該時間點不存在表示; opt未給(undefined)視為{}(其後依欄位檢測)，給了而非一般物件(wsemi isPlainObj；含null、陣列、函數、類別實例)時throw(訊息為<code>invalid opt: must be an object</code>；1.1.70以前之簽章為buildStrategyFastSession(ott, opt)，舊呼叫之第一參數為函數亦以此訊息throw，不靜默錯位); opt.mode非'long'或'short'(訊息為<code>invalid opt.mode: must be one of 'long', 'short'</code>)、arrOhlc或serieses無效時throw; evaluate之conds非有效陣列(含空陣列, 同runStrategy)或cond.key非serieses之自有鍵(訊息為<code>invalid conds[索引].key: must be a key of opt.serieses</code>)時throw
 evaluate之settings給unit({rule,buffer,units}，見calcBaseUnitQuantity)時，各單之uTrade改為依基礎單位之名義(units×q0(進場價)×進場價，不使用settings.uTrade)、uFee為rFee×該單uTrade，與runStrategy之settings.unit同義；未給(undefined或null)unit時行為與輸出不變；unit給了而無效(不是物件、rule之stepSize與minQty與minNotional非正數、buffer非非負數、units非正整數，數字字串視同數字)時throw，且先於任何進場；最大持倉名義(uTradeAllMax)是否超過settings.uIni不檢，由呼叫端以摘要自行比較
-evaluate之settings之數值欄(uIni、uTrade為正數，rFee為非負數)與input之tp、sl(正數)及opt.tpsls之{tp,sl}收數字或數字字串並轉為Number(與runStrategy同一檢測函數，其後只用轉換值，給數字字串與給數字之摘要與訂單逐位相同)；給了(非undefined與null)而無效即throw、不改用預設(訊息如<code>invalid settings.uIni: must be a positive number</code>、<code>invalid tp: must be a positive number</code>、<code>invalid opt.tpsls[索引].tp: must be a positive number</code>，不含輸入值)，且先於任何進場；settings之uIni、uTrade、rFee未給(undefined或null)取預設；未給之tp或sl仍由genKLinesTpSl throw；settings給unit時不使用uTrade，不檢；settings之rTakeProfit與rStopLoss於evaluate不使用(以input.tp與input.sl為準)，不檢
+evaluate之settings之數值欄(uIni、uTrade為正數，rFee為非負數)與input之tp、sl(正數)及opt.tpsls之{tp,sl}收數字或數字字串並轉為Number(與runStrategy同一檢測函數，其後只用轉換值，給數字字串與給數字之摘要與訂單逐位相同)；給了(非undefined與null)而無效即throw、不改用預設(訊息如<code>invalid settings.uIni: must be a positive number</code>、<code>invalid tp: must be a positive number</code>、<code>invalid opt.tpsls[索引].tp: must be a positive number</code>，不含輸入值)，且先於任何進場；settings之uIni、uTrade、rFee未給(undefined或null)取預設；未給之tp或sl同樣throw(同一訊息)；settings給unit時不使用uTrade，不檢；settings之rTakeProfit與rStopLoss於evaluate不使用(以input.tp與input.sl為準)，不檢
 evaluate之settings給intervalSec(每根K線之秒數)與timeBasis(時間口徑)時原樣交給calcOrdersSummarySimple，與runStrategy之settings同義：timeBasis為'span'(須同時給intervalSec)時btDays計至末根收盤，btYears與等效年化隨之改變；未給或'open'時行為與輸出不變，只給intervalSec亦不變；不檢查intervalSec與K線之實際間距(不符時'span'之btDays失真)；intervalSec給了而非60之倍數之正整數或大於31536000(數字或整數字串)、timeBasis給了而非'open'或'span'、timeBasis為'span'而未給intervalSec時throw，且先於任何進場</p>
 <p>Unit Test: <a href="https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs">Github</a></p></li></ul></dd>
     
@@ -1127,7 +1129,7 @@ evaluate之settings給intervalSec(每根K線之秒數)與timeBasis(時間口徑)
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="buildStrategyFastSession.mjs.html">buildStrategyFastSession.mjs</a>, <a href="buildStrategyFastSession.mjs.html#line149">line 149</a>
+        <a href="buildStrategyFastSession.mjs.html">buildStrategyFastSession.mjs</a>, <a href="buildStrategyFastSession.mjs.html#line153">line 153</a>
     </li></ul></dd>
     
 
@@ -1456,7 +1458,7 @@ console.log(sm.numTrade, sm.rWin, sm.uEquityFinal)
 
         
 <div class="param-desc">
-    <p>回傳session物件，內含evaluate({conds,tp,sl,settings},opt)評估函數，conds各元素為{key,sym,th,opr}(與runStrategy同構)，settings可給uIni(預設1000)、uTrade(預設1)、rFee(預設0.0005)、unit(依基礎單位定每單名義，預設不使用)、intervalSec(每根K線之秒數，預設不給)與timeBasis(時間口徑'open'或'span'，預設'open')，evaluate預設回傳calcOrdersSummarySimple同構摘要物件，evaluate之opt.withOrders為true時回傳{orders,summary}(orders與loadKLinesTpSl之ordersFromBars同構，供除錯對照之慢速路徑)</p>
+    <p>回傳session物件，內含evaluate({conds,tp,sl,settings},opt)評估函數，conds各元素為{key,sym,th,opr}(與runStrategy同構)，settings可給uIni(預設1000)、uTrade(預設1)、rFee(預設0.0005)、unit(依基礎單位定每單名義，預設不使用)、intervalSec(每根K線之秒數，預設不給)與timeBasis(時間口徑'open'或'span'，預設'open')，evaluate預設回傳calcOrdersSummarySimple同構摘要物件，evaluate之opt.withOrders為true(非布林者用預設false)時回傳{orders,summary}(orders與loadKLinesTpSl之ordersFromBars同構，供除錯對照之慢速路徑)</p>
 </div>
 
 
@@ -1507,7 +1509,7 @@ rule與opt須為一般物件(原型為Object.prototype或null；類別實例、�
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="calcBaseUnitQuantity.mjs.html">calcBaseUnitQuantity.mjs</a>, <a href="calcBaseUnitQuantity.mjs.html#line201">line 201</a>
+        <a href="calcBaseUnitQuantity.mjs.html">calcBaseUnitQuantity.mjs</a>, <a href="calcBaseUnitQuantity.mjs.html#line195">line 195</a>
     </li></ul></dd>
     
 
@@ -2513,14 +2515,15 @@ console.log(calcBaseUnitQuantity('2001', { stepSize: '0.001', minQty: '0.001', m
     <dd class="tag-description"><ul class="dummy"><li><p>結算訂單，依K線序列判斷各下單之止盈止損觸發並計算盈虧</p>
 <p>各單僅檢查time大於timeStart之K棒，long以Low&lt;=priceStopLoss先判止損、High&gt;=priceTakeProfit判止盈，short以High&gt;=priceStopLoss先判止損、Low&lt;=priceTakeProfit判止盈
 long盈虧為uTrade*(priceEnd/priceStart)-uTrade-2<em>uFee，short盈虧為(priceStart-priceEnd)</em>(uTrade/priceStart)-2*uFee
-依timeStart排序逐單累計uCumuProfitOrLoss與uEquity(自uIni起算)，modeResult為盈虧&lt;0時'loss'否則'profit'，未觸發止盈止損者維持原單(未平倉)</p>
+依timeStart排序逐單累計uCumuProfitOrLoss與uEquity(自uIni起算)，modeResult為盈虧&lt;0時'loss'否則'profit'，未觸發止盈止損者維持原單(未平倉)
+opt.uIni須為正數，收數字或數字字串並轉為Number(其後只用轉換值)；未給(undefined或null)為1000；給了而無效時reject且先於改寫任何訂單，訊息為<code>invalid opt.uIni: must be a positive number</code></p>
 <p>Unit Test: <a href="https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs">Github</a></p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="calcOrders.mjs.html">calcOrders.mjs</a>, <a href="calcOrders.mjs.html#line69">line 69</a>
+        <a href="calcOrders.mjs.html">calcOrders.mjs</a>, <a href="calcOrders.mjs.html#line71">line 71</a>
     </li></ul></dd>
     
 
@@ -2785,6 +2788,9 @@ calcOrders(arrOhlc, orders, { uIni: 1000 })
             
                 
 <span class="param-type">Number</span>
+|
+
+<span class="param-type">String</span>
 
 
 
@@ -2811,7 +2817,7 @@ calcOrders(arrOhlc, orders, { uIni: 1000 })
                 </td>
             
 
-            <td class="description last"><p>輸入初始資金數字，預設1000</p></td>
+            <td class="description last"><p>輸入初始資金正數或數字字串，預設1000</p></td>
         </tr>
 
     
@@ -3283,7 +3289,7 @@ console.log(ordersDay[0].dayHold, ordersDay[0].rProfitOrLossDay)
 訂單需先經calcOrders結算(含uEquity)與calcOrdersRatio計算(含dayHold與rProfitOrLossDay，夏普值計算所需)
 btDays為timeOhlcStart至timeOhlcEnd(首根與末根K線之開盤時刻)之日差(截斷為整數；以wsemi getTimeDiff計兩標籤之差，不帶時差者為牆鐘差、不受時區之日光節約影響，皆帶時差者為時刻差；timeOhlcStart或timeOhlcEnd非有效字串即throw，為有效字串而非日、秒、毫秒時間(含不存在之日期)或一帶一不帶時差者btDays為NaN)，btYears為btDays/365，年化與等效年化以btYears換算；夏普值為dayHold加權之日盈虧比例平均除以加權標準差再乘sqrt(252)
 opt.timeBasis為'span'(須同時給opt.intervalSec)時btDays計至末根收盤(timeOhlcEnd加opt.intervalSec秒)，btYears、年化、等效年化隨之改變；未給或'open'時不變，只給opt.intervalSec亦不變；夏普值之年化因子不隨之改變；'span'時timeOhlcEnd須為末根K線之開盤時刻(傳入窗之結束時刻會多算一根)；不檢查opt.intervalSec與K線之實際間距(不符時btDays失真)
-uIni非正數(wsemi ispnum)時throw(訊息為<code>invalid uIni: must be a positive number</code>；1.1.70以前之簽章為calcOrdersSummary(ott, uIni, …)，舊呼叫之第一參數為函數亦以此訊息throw，不靜默錯位)；timeOhlcStart、timeOhlcEnd非有效字串時throw；opt.intervalSec非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis非'open'或'span'、或為'span'而未給opt.intervalSec時throw</p>
+uIni收數字或數字字串並轉為Number(其後只用轉換值)，非正數(含Infinity)時throw(訊息為<code>invalid uIni: must be a positive number</code>；1.1.70以前之簽章為calcOrdersSummary(ott, uIni, …)，舊呼叫之第一參數為函數亦以此訊息throw，不靜默錯位)；timeOhlcStart、timeOhlcEnd非有效字串時throw(訊息為<code>invalid timeOhlcStart: must be a non-empty string</code>或timeOhlcEnd)；opt.intervalSec非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis非'open'或'span'、或為'span'而未給opt.intervalSec時throw</p>
 <p>Unit Test: <a href="https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs">Github</a></p></li></ul></dd>
     
 
@@ -3420,6 +3426,9 @@ console.log(summary)
             
                 
 <span class="param-type">Number</span>
+|
+
+<span class="param-type">String</span>
 
 
 
@@ -3442,7 +3451,7 @@ console.log(summary)
                 </td>
             
 
-            <td class="description last"><p>輸入初始資金正數</p></td>
+            <td class="description last"><p>輸入初始資金正數或數字字串</p></td>
         </tr>
 
     
@@ -3770,7 +3779,7 @@ console.log(summary)
 <p>為calcOrdersSummary之精簡版，只算選股熱路徑所需欄位，純迴圈實作且不需先跑calcOrdersRatio
 對應欄位與完整版bit-exact: numTrade、numTradeFin、rWin、uTradeAllMax、rTradeAllMax、uEquityFinal、btDays、btYears、rEquivalentCumuProfitOrLossFinalNormYear(給相同之opt.intervalSec與opt.timeBasis時亦然)
 opt.timeBasis為'span'(須同時給opt.intervalSec)時btDays計至末根收盤(timeOhlcEnd加opt.intervalSec秒)，btYears與等效年化隨之改變(timeOhlcEnd須為末根K線之開盤時刻，傳入窗之結束時刻會多算一根；不檢查opt.intervalSec與K線之實際間距，不符時btDays失真)；未給或'open'時不變，只給opt.intervalSec亦不變
-uIni非正數(wsemi ispnum，同完整版)時throw(訊息為<code>invalid uIni: must be a positive number</code>；1.1.70以前之簽章為calcOrdersSummarySimple(ott, uIni, …)，舊呼叫之第一參數為函數亦以此訊息throw，不靜默錯位)
+uIni收數字或數字字串並轉為Number(其後只用轉換值，同完整版)，非正數(含Infinity)時throw(訊息為<code>invalid uIni: must be a positive number</code>；1.1.70以前之簽章為calcOrdersSummarySimple(ott, uIni, …)，舊呼叫之第一參數為函數亦以此訊息throw，不靜默錯位)
 opt.intervalSec非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis非'open'或'span'、或為'span'而未給opt.intervalSec時throw
 btDays以兩標籤之差計(同完整版，見calcOrdersSummary)
 不算drawdown、夏普值與累計曲線</p>
@@ -3780,7 +3789,7 @@ btDays以兩標籤之差計(同完整版，見calcOrdersSummary)
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="calcOrdersSummarySimple.mjs.html">calcOrdersSummarySimple.mjs</a>, <a href="calcOrdersSummarySimple.mjs.html#line77">line 77</a>
+        <a href="calcOrdersSummarySimple.mjs.html">calcOrdersSummarySimple.mjs</a>, <a href="calcOrdersSummarySimple.mjs.html#line79">line 79</a>
     </li></ul></dd>
     
 
@@ -3901,6 +3910,9 @@ console.log(summary)
             
                 
 <span class="param-type">Number</span>
+|
+
+<span class="param-type">String</span>
 
 
 
@@ -3923,7 +3935,7 @@ console.log(summary)
                 </td>
             
 
-            <td class="description last"><p>輸入初始資金正數</p></td>
+            <td class="description last"><p>輸入初始資金正數或數字字串</p></td>
         </tr>
 
     
@@ -4134,7 +4146,7 @@ console.log(summary)
                 </td>
             
 
-            <td class="description last"><p>輸入呼叫端保證ordersAll已依timeStart升序時可跳過排序布林值，預設false</p></td>
+            <td class="description last"><p>輸入呼叫端保證ordersAll已依timeStart升序時可跳過排序布林值，非布林者用預設，預設false</p></td>
         </tr>
 
     
@@ -4291,14 +4303,15 @@ console.log(summary)
 <p>依timeStart排序後重算各已平倉單之uEquity、uCumuProfitOrLoss與rCumuProfitOrLoss(多策略各自結算後合併重算用)
 再執行calcOrdersRatio與calcOrdersSummary，並附加timeTest、timeOhlcStart、timeOhlcEnd、uIni欄位
 opt.intervalSec與opt.timeBasis原樣交給calcOrdersRatio與calcOrdersSummary(timeBasis為'span'時dayHold、btDays及其衍生欄位改依每根時長計，timeOhlcEnd須為末根K線之開盤時刻，見兩函數)
-uIni非正數或timeOhlcStart、timeOhlcEnd非有效字串時reject；opt.intervalSec非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis非'open'或'span'、或為'span'而未給opt.intervalSec時reject，且先於改寫任何訂單</p>
+uIni收數字或數字字串並轉為Number(其後只用轉換值，摘要之uIni亦為轉換值)
+uIni非正數(含Infinity)時reject(訊息為<code>invalid uIni: must be a positive number</code>)，timeOhlcStart、timeOhlcEnd非有效字串時reject(訊息為<code>invalid timeOhlcStart: must be a non-empty string</code>或timeOhlcEnd)；opt.intervalSec非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis非'open'或'span'、或為'span'而未給opt.intervalSec時reject，且先於改寫任何訂單</p>
 <p>Unit Test: <a href="https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs">Github</a></p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="calcSummary.mjs.html">calcSummary.mjs</a>, <a href="calcSummary.mjs.html#line80">line 80</a>
+        <a href="calcSummary.mjs.html">calcSummary.mjs</a>, <a href="calcSummary.mjs.html#line81">line 81</a>
     </li></ul></dd>
     
 
@@ -4467,6 +4480,9 @@ console.log(summary)
             
                 
 <span class="param-type">Number</span>
+|
+
+<span class="param-type">String</span>
 
 
 
@@ -4489,7 +4505,7 @@ console.log(summary)
                 </td>
             
 
-            <td class="description last"><p>輸入初始資金正數</p></td>
+            <td class="description last"><p>輸入初始資金正數或數字字串</p></td>
         </tr>
 
     
@@ -4819,14 +4835,19 @@ console.log(summary)
 timeOhlcStart與timeOhlcEnd須為不帶時差之秒時間字串'YYYY-MM-DDTHH:mm:ss'(wsemi istime，日期須存在；同w-data-tdprovide讀取數據所收之寫法)，否則reject(訊息為<code>invalid timeOhlcStart: must be a time string 'YYYY-MM-DDTHH:mm:ss'</code>或timeOhlcEnd)
 區間檢查: 兩時刻之差以wsemi getTimeDiff計(牆鐘差，每日固定86400秒、不受時區之日光節約影響)；未給opt.intervalSec時timeOhlcStart至timeOhlcEnd之時數(截斷為整數小時)須為4之倍數；給opt.intervalSec時兩者相差之毫秒數須為opt.intervalSec×1000之整數倍(1小時、日線等任何週期；不檢查與K線資料之實際間距)，不合即reject(訊息為<code>invalid timeOhlcEnd: must be timeOhlcStart plus a multiple of 4 hours</code>或<code>… of opt.intervalSec seconds</code>)
 opt.intervalSec與opt.timeBasis另交給calcSummary(timeBasis為'span'時dayHold、btDays及其衍生欄位改依每根時長計，見calcOrdersRatio與calcOrdersSummary；此時timeOhlcEnd須為末根K線之開盤時刻，傳入窗之結束時刻會多算一根)；未給或'open'時摘要不變，只給opt.intervalSec亦不變
-fdOhlc或fdParam非資料夾、uIni非正數、timeOhlcStart或timeOhlcEnd非秒時間字串或區間檢查不合、opt.intervalSec給了而非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis給了而非'open'或'span'、timeBasis為'span'而未給opt.intervalSec時reject，且先於讀取數據與寫檔</p>
+fdTest為寫入目標，須為有效路徑字串(wsemi chkPath，不可純空白)，無效即reject而不改用其他位置(即使三個write選項皆為false)；任一檔案寫出失敗時reject，訊息為<code>invalid fdTest: must allow writing files</code>(不含路徑，系統錯誤碼設於錯誤之code)
+於Windows上，目標檔正被其他程式開啟時亦視為寫出失敗；此時結算與摘要已算完但不會回傳，先寫出之檔案保留，關閉該程式後重新執行即可
+ordersSubmit之訂單含無法序列化為JSON之值(BigInt、循環參考、toJSON拋錯等)時reject而不寫出任何檔案，訊息為<code>invalid ordersSubmit: must be serializable to JSON</code>；三個write選項皆為false時不序列化，不因此reject
+opt.writeOrders、opt.writeSummary、opt.writeReport非布林者用預設true
+uIni收數字或數字字串並轉為Number(其後只用轉換值)
+fdOhlc或fdParam非資料夾、uIni非正數(含Infinity)、keyOhlc非有效字串、ordersSubmit非陣列、fdTest無效、timeOhlcStart或timeOhlcEnd非秒時間字串或區間檢查不合、opt.intervalSec給了而非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis給了而非'open'或'span'、timeBasis為'span'而未給opt.intervalSec時reject，且先於讀取數據與寫檔</p>
 <p>Unit Test: <a href="https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs">Github</a></p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="closeAndSummaryOrders.mjs.html">closeAndSummaryOrders.mjs</a>, <a href="closeAndSummaryOrders.mjs.html#line83">line 83</a>
+        <a href="closeAndSummaryOrders.mjs.html">closeAndSummaryOrders.mjs</a>, <a href="closeAndSummaryOrders.mjs.html#line90">line 90</a>
     </li></ul></dd>
     
 
@@ -5053,6 +5074,9 @@ console.log(fs.readdirSync('./result'))
             
                 
 <span class="param-type">Number</span>
+|
+
+<span class="param-type">String</span>
 
 
 
@@ -5075,7 +5099,7 @@ console.log(fs.readdirSync('./result'))
                 </td>
             
 
-            <td class="description last"><p>輸入初始資金正數</p></td>
+            <td class="description last"><p>輸入初始資金正數或數字字串</p></td>
         </tr>
 
     
@@ -5594,14 +5618,16 @@ console.log(fs.readdirSync('./result'))
     <dd class="tag-description"><ul class="dummy"><li><p>計算各K線進場後之止盈止損先觸結果</p>
 <p>以各根K線收盤價為進場價，往後逐根K線掃描first-touch，long以Low&lt;=進場價*(1-sl)判止損、High&gt;=進場價*(1+tp)判止盈
 short以High&gt;=進場價*(1+sl)判止損、Low&lt;=進場價*(1-tp)判止盈，同根同時觸發時皆先判止損
-末根K線與掃描至序列末仍未觸發者視為未結，win為-1且pnl與hold為NaN</p>
+末根K線與掃描至序列末仍未觸發者視為未結，win為-1且pnl與hold為NaN
+opt.tp、opt.sl須為正數，收數字或數字字串並轉為Number(其後只用轉換值)；未給或給了而無效(0、負數、NaN、Infinity等)時throw，訊息為<code>invalid opt.tp: must be a positive number</code>或opt.sl
+opt.mode未給(undefined或null)為'long'，給了而非'long'或'short'(含空字串)時throw，訊息為<code>invalid opt.mode: must be one of 'long', 'short'</code>；opt給了而非一般物件時throw</p>
 <p>Unit Test: <a href="https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs">Github</a></p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="genKLinesTpSl.mjs.html">genKLinesTpSl.mjs</a>, <a href="genKLinesTpSl.mjs.html#line36">line 36</a>
+        <a href="genKLinesTpSl.mjs.html">genKLinesTpSl.mjs</a>, <a href="genKLinesTpSl.mjs.html#line42">line 42</a>
     </li></ul></dd>
     
 
@@ -5803,6 +5829,9 @@ console.log(Array.from(r.pnl))
             
                 
 <span class="param-type">Number</span>
+|
+
+<span class="param-type">String</span>
 
 
 
@@ -5825,7 +5854,7 @@ console.log(Array.from(r.pnl))
                 </td>
             
 
-            <td class="description last"><p>輸入止盈比例正數，如0.05代表5%</p></td>
+            <td class="description last"><p>輸入止盈比例正數或數字字串，如0.05代表5%</p></td>
         </tr>
 
     
@@ -5839,6 +5868,9 @@ console.log(Array.from(r.pnl))
             
                 
 <span class="param-type">Number</span>
+|
+
+<span class="param-type">String</span>
 
 
 
@@ -5861,7 +5893,7 @@ console.log(Array.from(r.pnl))
                 </td>
             
 
-            <td class="description last"><p>輸入止損比例正數，如0.05代表5%</p></td>
+            <td class="description last"><p>輸入止損比例正數或數字字串，如0.05代表5%</p></td>
         </tr>
 
     
@@ -5972,17 +6004,19 @@ console.log(Array.from(r.pnl))
     
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>由orders.json產製績效html報表</p>
-<p>讀取orders.json(已結算訂單陣列)後，經calcSummary統計摘要，再以genReportCore產出html報表
+<p>讀取orders.json(已結算訂單陣列)後，經calcSummary統計摘要，再以genReportCore之同一模板產出html報表
 訂單須為已結算形(含uProfitOrLoss、uEquity等欄位)，未結算單(timeEnd為空)仍可計算，計入summary.numTradeUnsettled
 opt.intervalSec與opt.timeBasis原樣交給calcSummary(timeBasis為'span'時dayHold、btDays及其衍生欄位改依每根時長計；btDays計至timeOhlcEnd加opt.intervalSec，未給opt.timeOhlcEnd時其推得值為最晚出場棒之開盤時刻，未平倉單取其進場棒之開盤時刻)；未給或'open'時不變，只給opt.intervalSec亦不變
-fpOrders非有效字串或非檔案、內容非有效陣列時throw；opt.intervalSec給了而非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis給了而非'open'或'span'、timeBasis為'span'而未給opt.intervalSec時throw，且先於讀取orders.json與寫檔</p>
+opt.fpOut為寫入目標，未給(undefined或null)為與orders.json同資料夾之report.html；給了而非有效檔案路徑(wsemi chkPath，含空字串與純空白)時reject而不改用預設，且先於讀取orders.json與寫檔；任一檔案寫出失敗時reject，訊息為<code>invalid opt.fpOut: must allow writing files</code>(不含路徑，系統錯誤碼設於錯誤之code)
+opt.uIni須為正數，收數字或數字字串並轉為Number(其後只用轉換值)；未給由訂單推回；給了而無效時reject而不改用推回值，訊息為<code>invalid opt.uIni: must be a positive number</code>
+fpOrders非有效路徑或非檔案時reject(訊息為<code>invalid fpOrders: must be an existing file</code>)、內容非有效陣列時reject(訊息為<code>invalid fpOrders: must be a JSON file with a non-empty array of orders</code>)；opt.intervalSec給了而非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis給了而非'open'或'span'、timeBasis為'span'而未給opt.intervalSec時reject，且先於讀取orders.json與寫檔</p>
 <p>Unit Test: <a href="https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs">Github</a></p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="genReport.mjs.html">genReport.mjs</a>, <a href="genReport.mjs.html#line72">line 72</a>
+        <a href="genReport.mjs.html">genReport.mjs</a>, <a href="genReport.mjs.html#line79">line 79</a>
     </li></ul></dd>
     
 
@@ -6226,7 +6260,7 @@ fpOrders非有效字串或非檔案、內容非有效陣列時throw；opt.interv
             
                 <td class="default">
                 
-                    <code>''</code>
+                    <code>null</code>
                 
                 </td>
             
@@ -6285,6 +6319,9 @@ fpOrders非有效字串或非檔案、內容非有效陣列時throw；opt.interv
             
                 
 <span class="param-type">Number</span>
+|
+
+<span class="param-type">String</span>
 
 
 
@@ -6311,7 +6348,7 @@ fpOrders非有效字串或非檔案、內容非有效陣列時throw；opt.interv
                 </td>
             
 
-            <td class="description last"><p>輸入初始資金數值，預設由首筆已結算單推回(uEquity - uCumuProfitOrLoss)，推不出則為1000</p></td>
+            <td class="description last"><p>輸入初始資金正數或數字字串，預設由首筆已結算單推回(uEquity - uCumuProfitOrLoss)，推不出則為1000</p></td>
         </tr>
 
     
@@ -6431,7 +6468,7 @@ fpOrders非有效字串或非檔案、內容非有效陣列時throw；opt.interv
                 </td>
             
 
-            <td class="description last"><p>輸入是否同時輸出summary.json(與fpOut同資料夾)布林值，預設false</p></td>
+            <td class="description last"><p>輸入是否同時輸出summary.json(與fpOut同資料夾)布林值，非布林者用預設，預設false</p></td>
         </tr>
 
     
@@ -6585,15 +6622,18 @@ fpOrders非有效字串或非檔案、內容非有效陣列時throw；opt.interv
     
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>產出html回測報告</p>
-<p>讀取與本模組同資料夾之模板資產(tmp.html與render*.js)，置換{name}、{orders}、{summary}後寫出html
-報告內含權益曲線、訂單表格、時間軸與摘要</p>
+<p>讀取與本模組同資料夾之模板資產(tmp.html與render*.js)，單趟置換{name}、{orders}、{summary}後寫出html
+報告內含權益曲線、訂單表格、時間軸與摘要
+r.name以純文字顯示(HTML特殊字元轉為實體)；r.orders與r.summary內嵌為JSON，其中之'&lt;'寫為跳脫碼，瀏覽器解析後之值不變
+fpOut為寫入目標，非有效檔案路徑(wsemi chkPath)時throw；上層資料夾不存在時自動建立；寫出失敗時throw，訊息為<code>invalid fpOut: must allow writing files</code>(不含路徑，系統錯誤碼設於錯誤之code)
+r.orders或r.summary無法序列化為JSON(含BigInt、循環參考、toJSON拋錯等)時throw而不寫檔，訊息為<code>invalid r.orders: must be serializable to JSON</code>或<code>invalid r.summary: …</code></p>
 <p>Unit Test: <a href="https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs">Github</a></p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="genReportCore.mjs.html">genReportCore.mjs</a>, <a href="genReportCore.mjs.html#line28">line 28</a>
+        <a href="genReportCore.mjs.html">genReportCore.mjs</a>, <a href="genReportCore.mjs.html#line76">line 76</a>
     </li></ul></dd>
     
 
@@ -6766,6 +6806,418 @@ genReportCore({ name: '示範策略', orders: rr.orders, summary: rr.summary }, 
 
     
 
+    <h4 class="name" id="genReportHtml"><span class="type-signature"></span>genReportHtml<span class="signature">(r, names<span class="signature-attributes">opt</span>)</span><span class="type-signature"> &rarr; {String}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>組成html回測報告之內容(內部用, 不入聚合入口與文件)</p>
+<p>供genReportCore、genReport、runStrategiesAndBacktest與closeAndSummaryOrders共用，各自以其決定寫入位置之參數名回報寫檔失敗
+r.orders或r.summary無法序列化為JSON時throw，訊息為<code>invalid ${名稱}: must be serializable to JSON</code>，名稱由names指定(各呼叫端給該值之來源參數名)</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="genReportCore.mjs.html">genReportCore.mjs</a>, <a href="genReportCore.mjs.html#line36">line 36</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-examples">Example</h5>
+    
+    <pre class="prettyprint"><code>let h = genReportHtml({ name: '示範策略', orders: rr.orders, summary: rr.summary })</code></pre>
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+        <th>Attributes</th>
+        
+
+        
+        <th>Default</th>
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>r</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Object</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                </td>
+            
+
+            <td class="description last"><p>輸入報告物件，見genReportCore</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>names</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Object</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                    <code>{ orders: 'r.orders', summary: 'r.summary' }</code>
+                
+                </td>
+            
+
+            <td class="description last"><p>輸入錯誤訊息所用之名稱物件，含orders與summary欄位，預設為genReportCore之欄位名</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳html字串</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">String</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
+
+        
+            
+
+    
+
+    <h4 class="name" id="getSettingsReqKeys"><span class="type-signature"></span>getSettingsReqKeys<span class="signature">(withCalcOrderProfitOrLoss, withSummary)</span><span class="type-signature"> &rarr; {Array}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>取得計算摘要時所用而無預設值之settings數值欄(內部用, 不入聚合入口與文件)</p>
+<p>供runStrategy與runStrategies共用；未給這些欄時摘要會以undefined運算而靜默失真(NaN)，故計算摘要前須拒收
+不計算摘要者不使用這些欄，回傳空陣列；不結算訂單(withCalcOrderProfitOrLoss為false)時各單皆未平倉，摘要只用本金(uIni)與各單名義(uTrade)；結算時另用止盈止損比例(決定出場價)與手續費
+settings整個未給(或非物件、空物件)時各欄由runStrategy取預設，呼叫端不以本函數檢測</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="parseSettings.mjs.html">parseSettings.mjs</a>, <a href="parseSettings.mjs.html#line121">line 121</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-examples">Example</h5>
+    
+    <pre class="prettyprint"><code>console.log(getSettingsReqKeys(false, true))
+// => [ 'uIni', 'uTrade' ]</code></pre>
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>withCalcOrderProfitOrLoss</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Boolean</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入是否結算訂單布林值</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>withSummary</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Boolean</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入是否計算統計摘要布林值</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳欄名陣列</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Array</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
+
+        
+            
+
+    
+
     <h4 class="name" id="loadKLinesTpSl"><span class="type-signature"></span>loadKLinesTpSl<span class="signature">(fpJson)</span><span class="type-signature"> &rarr; {Object}</span></h4>
 
     
@@ -6779,14 +7231,15 @@ genReportCore({ name: '示範策略', orders: rr.orders, summary: rr.summary }, 
     <dd class="tag-description"><ul class="dummy"><li><p>載入止盈止損先觸結果快取檔並提供訂單重建</p>
 <p>讀取buildKLinesTpSl產出之快取json，提供ordersFromBars依指定mode與tpsl組合與進場時間陣列重建訂單陣列
 重建訂單之盈虧與累計欄位公式逐欄對齊calcOrders，可直接餵入calcOrdersSummary或calcOrdersSummarySimple
-fpJson非有效字串或非檔案時throw</p>
+fpJson非有效路徑或非檔案時throw(訊息為<code>invalid fpJson: must be an existing file</code>)；內容非有效JSON、或根、meta、bars任一不是物件時throw(訊息為<code>invalid fpJson: must be a cache file written by buildKLinesTpSl</code>)
+ordersFromBars之各輸入給了而無效時throw且先於任何訂單建立，訊息不含輸入值：mode須為'long'或'short'、tpsl須為正數、opt.uIni與opt.uTrade須為正數、opt.rFee須為非負數(以上數值收數字或數字字串並轉為Number，其後只用轉換值)、opt.maxExitTime須為秒時間字串'YYYY-MM-DDTHH:mm:ss'(wsemi istime)、opt.unit見下；opt各鍵未給(undefined或null)用預設；opt.unit給了時不使用opt.uTrade，不檢；opt.skipSort非布林者用預設</p>
 <p>Unit Test: <a href="https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs">Github</a></p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="loadKLinesTpSl.mjs.html">loadKLinesTpSl.mjs</a>, <a href="loadKLinesTpSl.mjs.html#line38">line 38</a>
+        <a href="loadKLinesTpSl.mjs.html">loadKLinesTpSl.mjs</a>, <a href="loadKLinesTpSl.mjs.html#line46">line 46</a>
     </li></ul></dd>
     
 
@@ -6918,7 +7371,7 @@ console.log(orders[0].priceStart, orders[0].priceEnd, orders[0].uProfitOrLoss, o
 
         
 <div class="param-desc">
-    <p>回傳物件，內含meta(快取設定物件)、bars(以進場時間為key之結果物件)與ordersFromBars(mode, tpsl, entryTimes, opt)訂單重建函數，函數之opt可給uTrade(每單金額，預設1)、uIni(初始資金，預設1000)、rFee(手續費率，預設0.0005)、maxExitTime(出場時間大於等於此值之單視為未平倉，預設null)、skipSort(呼叫端保證entryTimes已升序時可省排序，預設false)與unit(依基礎單位定每單名義之選項{rule,buffer,units}，見calcBaseUnitQuantity；給時各單uTrade為units×q0(進場價)×進場價而不使用opt.uTrade、uFee為rFee×該單uTrade；未給(undefined或null)即不使用；給了而無效即throw且先於任何訂單建立，不是物件、rule之stepSize與minQty與minNotional非正數、buffer非非負數、units非正整數皆為無效，數字字串視同數字；預設null)，回傳訂單陣列，快取內查無之進場時間會被濾除，未結單各盈虧欄位留空</p>
+    <p>回傳物件，內含meta(快取設定物件)、bars(以進場時間為key之結果物件)與ordersFromBars(mode, tpsl, entryTimes, opt)訂單重建函數，函數之opt可給uTrade(每單金額正數，預設1)、uIni(初始資金正數，預設1000)、rFee(手續費率非負數，預設0.0005)、maxExitTime(秒時間字串，出場時間大於等於此值之單視為未平倉，預設null)、skipSort(呼叫端保證entryTimes已升序時可省排序，預設false)與unit(依基礎單位定每單名義之選項{rule,buffer,units}，見calcBaseUnitQuantity；給時各單uTrade為units×q0(進場價)×進場價而不使用opt.uTrade、uFee為rFee×該單uTrade；未給(undefined或null)即不使用；給了而無效即throw且先於任何訂單建立，不是物件、rule之stepSize與minQty與minNotional非正數、buffer非非負數、units非正整數皆為無效，數字字串視同數字；預設null)，回傳訂單陣列，快取內查無之進場時間會被濾除，未結單各盈虧欄位留空</p>
 </div>
 
 
@@ -7366,6 +7819,413 @@ obj為undefined或null視為未給兩選項</p></li></ul></dd>
 
     
 
+    <h4 class="name" id="parseCond"><span class="type-signature"></span>parseCond<span class="signature">(cond, name, i)</span><span class="type-signature"> &rarr; {Object}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>解析並檢測單一觸發條件之比較方向、門檻與組合方式(內部用, 不入聚合入口與文件)</p>
+<p>供runStrategy、runStrategies(先於任何策略之執行)與buildStrategyFastSession之evaluate共用，使各入口之判準一致
+sym未給(undefined)為'&gt;'，給了須為'&gt;'或'&lt;'，其餘(含null、'&gt;='、'&lt;=')throw；null不視為未給：以往null為比小於，改取預設'&gt;'會使方向靜默反轉
+th未給(undefined或null)為0，給了須為有效數字(wsemi isenum，有限數字或數字字串)，數字原樣回傳(含-0)，數字字串以cdbl轉為Number；其餘(NaN、Infinity、布林、物件等)throw
+opr為'or'者isOr為true，其餘一律為'and'
+訊息為<code>invalid ${name}[${i}].sym: must be one of '&gt;', '&lt;'</code>與<code>invalid ${name}[${i}].th: must be a finite number</code>，不含輸入值，於throw時才組合(快速評估之熱路徑)</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="parseCond.mjs.html">parseCond.mjs</a>, <a href="parseCond.mjs.html#line55">line 55</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-examples">Example</h5>
+    
+    <pre class="prettyprint"><code>console.log(parseCond({ key: 'sig', sym: '&lt;', th: '0.5' }, 'strategy.conds', 0))
+// => { gt: false, th: 0.5, isOr: false }</code></pre>
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>cond</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Object</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入條件物件，可含sym、th、opr欄位</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>name</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">String</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入錯誤訊息所用之條件陣列名稱字串</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>i</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Number</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入條件於陣列內之索引數字</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳物件，內含gt(是否比大於布林值)、th(門檻數字)與isOr(是否為'or'組布林值)</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Object</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
+
+        
+            
+
+    
+
+    <h4 class="name" id="parseMode"><span class="type-signature"></span>parseMode<span class="signature">(v, name)</span><span class="type-signature"> &rarr; {String}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>檢測交易方向(內部用, 不入聚合入口與文件)</p>
+<p>只收'long'與'short'(區分大小寫)，其餘(含undefined、null與空字串)throw，訊息為<code>invalid ${name}: must be one of 'long', 'short'</code>，不含輸入值
+有預設值之選項於未給時由呼叫端先取預設；方向若以「非'long'即當作'short'」處理，誤打之方向會得到反向之結果而不報錯</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="parseCond.mjs.html">parseCond.mjs</a>, <a href="parseCond.mjs.html#line22">line 22</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-examples">Example</h5>
+    
+    <pre class="prettyprint"><code>console.log(parseMode('short', 'opt.mode'))
+// => short</code></pre>
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>v</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">*</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入值</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>name</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">String</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入錯誤訊息所用之名稱字串</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳'long'或'short'</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">String</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
+
+        
+            
+
+    
+
     <h4 class="name" id="parseNum"><span class="type-signature"></span>parseNum<span class="signature">(v, kind, name, sub<span class="signature-attributes">opt</span>)</span><span class="type-signature"> &rarr; {*}</span></h4>
 
     
@@ -7641,6 +8501,219 @@ obj為undefined或null視為未給兩選項</p></li></ul></dd>
 
     
 
+    <h4 class="name" id="parseNumReq"><span class="type-signature"></span>parseNumReq<span class="signature">(v, kind, name)</span><span class="type-signature"> &rarr; {Number}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>解析並檢測必要之單一數值(內部用, 不入聚合入口與文件)</p>
+<p>同parseNum，惟未給(undefined或null)者亦throw(同一訊息)，供函數之位置參數與無預設值之欄使用</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="parseSettings.mjs.html">parseSettings.mjs</a>, <a href="parseSettings.mjs.html#line149">line 149</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-examples">Example</h5>
+    
+    <pre class="prettyprint"><code>console.log(parseNumReq('1000', 'p', 'uIni'))
+// => 1000</code></pre>
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>v</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">*</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入值</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>kind</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">String</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入種類字串，'p'(正數)或'n'(非負數)</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>name</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">String</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入錯誤訊息所用之名稱字串</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳轉換後之Number</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Number</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
+
+        
+            
+
+    
+
     <h4 class="name" id="parseSettingsNum"><span class="type-signature"></span>parseSettingsNum<span class="signature">(st, name<span class="signature-attributes">opt</span>, opt<span class="signature-attributes">opt</span>)</span><span class="type-signature"> &rarr; {Object}</span></h4>
 
     
@@ -7655,13 +8728,14 @@ obj為undefined或null視為未給兩選項</p></li></ul></dd>
 <p>供runStrategy與快速評估之settings、runStrategies之各策略settings共用，使各入口之檢測與轉型一致
 數值欄為uIni(正數)、uTrade(正數)、rTakeProfit(正數)、rStopLoss(正數)、rFee(非負數)，給了(非undefined與null)而無效即throw、不改用預設；通過即轉為Number(數字原樣、數字字串經cdbl)，其後只用回傳之轉換值；未給(undefined或null)者原樣回傳，由呼叫端取預設或維持原行為
 opt.keys指定要檢測之欄(預設全部五欄)；opt.skipUTrade為true時uTrade不檢測而原樣回傳(settings給unit時各單名義依基礎單位，不使用uTrade)
+opt.reqKeys指定不可未給之欄(見getSettingsReqKeys)，其未給者亦throw(同一訊息)；opt.skipUTrade為true時uTrade不在此限
 st非物件(undefined、null、字串等)視為各欄皆未給；各欄只讀取一次，不改寫呼叫端之物件</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="parseSettings.mjs.html">parseSettings.mjs</a>, <a href="parseSettings.mjs.html#line80">line 80</a>
+        <a href="parseSettings.mjs.html">parseSettings.mjs</a>, <a href="parseSettings.mjs.html#line82">line 82</a>
     </li></ul></dd>
     
 
@@ -7957,6 +9031,46 @@ st非物件(undefined、null、字串等)視為各欄皆未給；各欄只讀取
         </tr>
 
     
+
+        <tr>
+            
+                <td class="name"><code>reqKeys</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Array</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                    <code>[]</code>
+                
+                </td>
+            
+
+            <td class="description last"><p>輸入不可未給之欄名陣列，預設[]</p></td>
+        </tr>
+
+    
     </tbody>
 </table>
 
@@ -8013,6 +9127,432 @@ st非物件(undefined、null、字串等)視為各欄皆未給；各欄只讀取
 
     
 
+    <h4 class="name" id="readNumOpt"><span class="type-signature"></span>readNumOpt<span class="signature">(rd, key, def, kind)</span><span class="type-signature"> &rarr; {*}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>以選項讀取器讀取opt之單一數值鍵並轉型(內部用, 不入聚合入口與文件)</p>
+<p>判準同parseNum：未給(undefined或null)回傳def，給了須為有效數字且符合kind，否則throw(訊息為<code>invalid opt.${key}: must be a positive number</code>或<code>… a non-negative number</code>，不含輸入值)；opt給了而非一般物件亦throw(wsemi getOptReader之rd.strict)</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="parseSettings.mjs.html">parseSettings.mjs</a>, <a href="parseSettings.mjs.html#line174">line 174</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-examples">Example</h5>
+    
+    <pre class="prettyprint"><code>console.log(readNumOpt(getOptReader('fn', { uIni: '500' }), 'uIni', 1000, 'p'))
+// => 500</code></pre>
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>rd</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">function</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入wsemi getOptReader所建之讀取函數</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>key</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">String</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入鍵名字串</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>def</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">*</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入未給時之回傳值，為有效數字、undefined或null</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>kind</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">String</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入種類字串，'p'(正數)或'n'(非負數)</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳轉換後之Number，未給時為def</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">*</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
+
+        
+            
+
+    
+
+    <h4 class="name" id="readStrategy"><span class="type-signature"></span>readStrategy<span class="signature">(strategy, name)</span><span class="type-signature"> &rarr; {Object}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>讀取並檢測策略之mode、keyOhlc與conds(內部用, 不入聚合入口與文件)</p>
+<p>供runStrategy拒收，與runStrategies於略過個別策略時取得固定訊息，使兩處判準一致；conds各元素之sym與th另由parseCond檢測</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="runStrategy.mjs.html">runStrategy.mjs</a>, <a href="runStrategy.mjs.html#line40">line 40</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-examples">Example</h5>
+    
+    <pre class="prettyprint"><code>console.log(readStrategy({ mode: 'long', conds: [{ key: 'sig' }] }, 'strategy').msg)
+// => invalid strategy.keyOhlc</code></pre>
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>strategy</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">*</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入策略物件</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>name</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">String</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入錯誤訊息所用之名稱字串</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳物件，內含msg(錯誤訊息字串，不含輸入值，無誤為空字串)、mode、keyOhlc與conds欄位</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Object</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
+
+        
+            
+
+    
+
     <h4 class="name" id="runStrategies"><span class="type-signature type-signature-async">(async) </span>runStrategies<span class="signature">(ott, strategies, funGetSeries, opt<span class="signature-attributes">opt</span>)</span><span class="type-signature"> &rarr; {Promise}</span></h4>
 
     
@@ -8025,10 +9565,13 @@ st非物件(undefined、null、字串等)視為各欄皆未給；各欄只讀取
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>執行多策略回測</p>
 <p>逐策略呼叫runStrategy(withSummary:false)，各單附加策略sid後合併並依timeStart排序
-以各策略settings.uIni總和為初始資金呼叫calcSummary統計合併摘要
-個別策略執行失敗(如時間點無參數無法下單)時強制略過
+以各策略settings.uIni總和為初始資金呼叫calcSummary統計合併摘要；策略之settings或settings.uIni未給(undefined或null)時以1000計(同runStrategy於settings整個未給時之預設)
+個別策略執行失敗(如取不到序列、mode或keyOhlc或conds未給)時略過該策略，其本金與訂單皆不計入，並列於回傳之skipped，各元素為{sid,index,message}：sid為該策略之sid(原值)，index為其於strategies之索引，message為固定訊息(如<code>invalid strategies[索引].keyOhlc</code>)，其他錯誤為<code>can not run strategy (錯誤類別 錯誤碼)</code>(如<code>can not run strategy (Error ENOENT)</code>)，不含原始錯誤之文字；沒有略過者為空陣列；要原始錯誤時以runStrategy單獨執行該策略
+全部策略皆執行失敗時reject，訊息為<code>can not run any strategy</code>，各策略之失敗原因設於錯誤之skipped(形狀同回傳之skipped)
 各策略settings給unit({rule,buffer,units}，見calcBaseUnitQuantity與runStrategy)時各單名義依基礎單位；unit給了而無效時先於任何策略之執行即reject(不被上述個別策略之略過吞掉，以免無效之下單單位使該策略被靜默略過)，訊息為<code>invalid strategies[索引].settings.unit…</code>；未給(undefined或null)時行為不變
-各策略settings之數值欄(uIni、uTrade、rTakeProfit、rStopLoss、rFee，判準見runStrategy)收數字或數字字串並轉為Number，與runStrategy同一檢測函數；給了而無效時先於任何策略之執行即reject(訊息為<code>invalid strategies[索引].settings.uIni: must be a positive number</code>等)，不被上述個別策略之略過吞掉；uIni為數字字串者以轉換值計入本金(不再因非數字而被靜默略過)；未給(undefined或null)者行為不變
+各策略settings之數值欄(uIni、uTrade、rTakeProfit、rStopLoss、rFee，判準見runStrategy)收數字或數字字串並轉為Number，與runStrategy同一檢測函數；給了而無效時先於任何策略之執行即reject(訊息為<code>invalid strategies[索引].settings.uIni: must be a positive number</code>等)，不被上述個別策略之略過吞掉；uIni為數字字串者以轉換值計入本金
+計算摘要(opt.withSummary為true)時，settings內摘要所用之uTrade(給unit者除外)、rTakeProfit、rStopLoss與rFee不可未給(undefined或null)，opt.withCalcOrderProfitOrLoss為false時只有uTrade；未給時同樣先於任何策略之執行即reject，訊息同無效者(如<code>invalid strategies[索引].settings.rFee: must be a non-negative number</code>)；uIni未給者以1000計；settings整個未給(或非物件、空物件)時各欄取runStrategy之預設
+各策略之mode給了而非'long'或'short'、conds各元素之sym給了而非'&gt;'或'&lt;'、th給了而非有效數字時，先於任何策略之執行即reject(訊息為<code>invalid strategies[索引].mode: must be one of 'long', 'short'</code>、<code>invalid strategies[索引].conds[索引].sym: must be one of '&gt;', '&lt;'</code>、<code>invalid strategies[索引].conds[索引].th: must be a finite number</code>)，不被上述個別策略之略過吞掉
 合併摘要之本金為各策略settings.uIni(轉換值)之總和(不因unit改變)，最大持倉名義(uTradeAllMax)是否超過本金不檢，由呼叫端以summary自行比較
 各策略settings可給intervalSec(每根K線之秒數)與timeBasis(時間口徑，見runStrategy)，合併摘要依之計算；各策略之intervalSec與timeBasis須相同(未給者視為null與'open')，給了而無效或各策略不同時先於任何策略之執行即reject，訊息為<code>invalid strategies[索引].settings.intervalSec…</code>或<code>invalid strategies[索引].settings.timeBasis…</code>(不同者為<code>… must be the same for all strategies</code>)；皆未給時行為不變</p>
 <p>Unit Test: <a href="https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs">Github</a></p></li></ul></dd>
@@ -8037,7 +9580,7 @@ st非物件(undefined、null、字串等)視為各欄皆未給；各欄只讀取
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="runStrategies.mjs.html">runStrategies.mjs</a>, <a href="runStrategies.mjs.html#line87">line 87</a>
+        <a href="runStrategies.mjs.html">runStrategies.mjs</a>, <a href="runStrategies.mjs.html#line97">line 97</a>
     </li></ul></dd>
     
 
@@ -8129,7 +9672,9 @@ console.log(rr.orders.map((o) => `${o.sid} ${o.timeStart} ${o.mode} ${o.modeResu
 //   's2 2020-01-01T20:00:00 short unsettled'
 // ]
 console.log(rr.summary.uIni, rr.summary.numTrade, rr.summary.rWin)
-// => 2000 6 40.00%</code></pre>
+// => 2000 6 40.00%
+console.log(rr.skipped)
+// => []</code></pre>
 
 
 
@@ -8367,7 +9912,7 @@ console.log(rr.summary.uIni, rr.summary.numTrade, rr.summary.rWin)
                 </td>
             
 
-            <td class="description last"><p>輸入是否經calcOrders結算訂單布林值，預設true</p></td>
+            <td class="description last"><p>輸入是否經calcOrders結算訂單布林值，非布林者用預設，預設true</p></td>
         </tr>
 
     
@@ -8407,7 +9952,7 @@ console.log(rr.summary.uIni, rr.summary.numTrade, rr.summary.rWin)
                 </td>
             
 
-            <td class="description last"><p>輸入是否計算統計摘要布林值，預設true</p></td>
+            <td class="description last"><p>輸入是否計算統計摘要布林值，非布林者用預設，預設true</p></td>
         </tr>
 
     
@@ -8440,7 +9985,7 @@ console.log(rr.summary.uIni, rr.summary.numTrade, rr.summary.rWin)
 
         
 <div class="param-desc">
-    <p>回傳Promise，resolve為{orders,summary}物件</p>
+    <p>回傳Promise，resolve為{orders,summary,skipped}物件，skipped為執行失敗而略過之策略陣列</p>
 </div>
 
 
@@ -8480,17 +10025,22 @@ console.log(rr.summary.uIni, rr.summary.numTrade, rr.summary.rWin)
     <dd class="tag-description"><ul class="dummy"><li><p>執行多策略回測並輸出訂單、摘要與報告檔案</p>
 <p>以w-data-tdprovide讀取fdOhlc與fdParam資料夾數據，建立timeStart至timeEnd範圍之序列查詢函數後執行runStrategies
 合併結果命名為'全部策略'，並輸出orders.json、summary.json、report.html至fdTest資料夾
-fdOhlc或fdParam非資料夾、strategies非有效陣列時throw
+fdOhlc或fdParam非資料夾、strategies非有效陣列、fdTest無效時reject，且先於讀取數據、任何策略之執行與寫檔
+fdTest為寫入目標，須為有效路徑字串(wsemi chkPath，不可純空白)，無效即reject而不改用其他位置(即使三個write選項皆為false)；任一檔案寫出失敗時reject，訊息為<code>invalid fdTest: must allow writing files</code>(不含路徑，系統錯誤碼設於錯誤之code)
+於Windows上，目標檔正被其他程式開啟時亦視為寫出失敗；此時回測已算完但結果不會回傳，先寫出之檔案保留，關閉該程式後重新執行即可
+strategies之sid無法序列化為JSON(BigInt、循環參考、toJSON拋錯等)時reject而不寫出任何檔案，訊息為<code>invalid strategies: must be serializable to JSON</code>；三個write選項皆為false時不序列化，不因此reject
+個別策略執行失敗時略過而不reject，略過者列於回傳之skipped(見runStrategies)；skipped不寫入各輸出檔；全部策略皆執行失敗時reject而不寫出任何檔案，各策略之失敗原因設於錯誤之skipped
+opt.writeOrders、opt.writeSummary、opt.writeReport非布林者用預設true
 strategies各元素之settings可含unit(依基礎單位定每單名義，見runStrategies與calcBaseUnitQuantity)，unit給了而無效時先於任何策略之執行即reject
 strategies各元素之settings可含intervalSec與timeBasis(每根時長與時間口徑，見runStrategy與runStrategies)，各策略須相同，給了而無效或各策略不同時先於任何策略之執行與寫檔即reject
-strategies各元素之settings之數值欄(uIni、uTrade、rTakeProfit、rStopLoss、rFee)收數字或數字字串並轉為Number，給了而無效時同樣先於任何策略之執行與寫檔即reject(見runStrategies)；本函數先讀取數據(建立序列查詢函數)再檢測，不寫檔</p>
+strategies各元素之settings之數值欄(uIni、uTrade、rTakeProfit、rStopLoss、rFee)收數字或數字字串並轉為Number，給了而無效或uIni以外之欄未給(settings整個未給者除外，見runStrategies)時同樣先於任何策略之執行與寫檔即reject；mode給了而非'long'或'short'、conds之sym非'&gt;'或'&lt;'、conds之th非有效數字者亦同；本函數先讀取數據(建立序列查詢函數)再檢測，不寫檔</p>
 <p>Unit Test: <a href="https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs">Github</a></p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="runStrategiesAndBacktest.mjs.html">runStrategiesAndBacktest.mjs</a>, <a href="runStrategiesAndBacktest.mjs.html#line77">line 77</a>
+        <a href="runStrategiesAndBacktest.mjs.html">runStrategiesAndBacktest.mjs</a>, <a href="runStrategiesAndBacktest.mjs.html#line84">line 84</a>
     </li></ul></dd>
     
 
@@ -9032,7 +10582,7 @@ strategies各元素之settings之數值欄(uIni、uTrade、rTakeProfit、rStopLo
 
         
 <div class="param-desc">
-    <p>回傳Promise，resolve為{name,orders,summary}物件，另於fdTest輸出結果檔案</p>
+    <p>回傳Promise，resolve為{name,orders,summary,skipped}物件，另於fdTest輸出結果檔案</p>
 </div>
 
 
@@ -9071,19 +10621,21 @@ strategies各元素之settings之數值欄(uIni、uTrade、rTakeProfit、rStopLo
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>執行單一策略回測</p>
 <p>於各時間點以conds判斷觸發下單(各條件以sym與th比較該key序列之param值，opr為'and'須全真、'or'至少一真)
+conds各元素之sym未給(undefined)為'&gt;'，給了須為'&gt;'或'&lt;'；th未給(undefined或null)為0，給了須為有效數字(數字或數字字串，數字字串轉為Number後比較)；其餘reject，訊息為<code>invalid strategy.conds[索引].sym: must be one of '&gt;', '&lt;'</code>或<code>invalid strategy.conds[索引].th: must be a finite number</code>
 觸發時以該K棒Close下單，並依settings計算止盈止損價格，再經calcOrders結算與calcOrdersRatio、calcOrdersSummary統計
 僅於全部conds序列皆有值之共同時間點判斷觸發
 settings給unit({rule,buffer,units}，見calcBaseUnitQuantity)時，各單之uTrade改為依基礎單位之名義(units×q0(進場價)×進場價，不使用settings.uTrade)、uFee為rFee×該單uTrade，其餘算式不變；未給(undefined或null)unit時行為與輸出不變
 settings給intervalSec(每根K線之秒數)與timeBasis(時間口徑)時交給calcOrdersRatio與calcOrdersSummary：timeBasis為'span'(須同時給intervalSec)時dayHold為進場棒收盤至出場棒收盤之時長(日，無條件進位，至少1日)、btDays計至末根收盤，rProfitOrLossDay、rSharpe、btYears、年化與等效年化隨之改變；未給或'open'時行為與輸出不變，只給intervalSec亦不變；摘要不回寫此二選項；不檢查intervalSec與K線之實際間距(不符時'span'之btDays失真)
-settings之數值欄(uIni、uTrade、rTakeProfit、rStopLoss為正數，rFee為非負數)收數字或數字字串(去頭尾空白後轉換，同unit之慣例)，通過即轉為Number且其後只用轉換值(給數字字串與給數字之訂單與摘要逐位相同，不再以原字串運算而使摘要靜默失真)；給了(非undefined與null)而無效即reject、不改用預設(訊息如<code>invalid settings.uIni: must be a positive number</code>，不含輸入值)；數值之0(正數欄)、負數、Infinity與NaN亦為無效(先前不檢而靜默產生失真之摘要)；未給(undefined或null)者維持原行為；settings給unit時不使用uTrade，不檢
-strategy.mode非'long'或'short'、keyOhlc或conds無效、funGetSeries非函數、settings.unit給了而無效(不是物件、rule之stepSize與minQty與minNotional非正數、buffer非非負數、units非正整數，數字字串視同數字)、settings之數值欄給了而無效、settings.intervalSec給了而非60之倍數之正整數或大於31536000(數字或整數字串)、settings.timeBasis給了而非'open'或'span'、timeBasis為'span'而未給intervalSec時reject，且先於任何進場與讀取數據；最大持倉名義(uTradeAllMax)是否超過settings.uIni不檢，由呼叫端以summary自行比較</p>
+settings之數值欄(uIni、uTrade、rTakeProfit、rStopLoss為正數，rFee為非負數)收數字或數字字串(去頭尾空白後轉換，同unit之慣例)，通過即轉為Number且其後只用轉換值(給數字字串與給數字之訂單與摘要逐位相同，不再以原字串運算而使摘要靜默失真)；給了(非undefined與null)而無效即reject、不改用預設(訊息如<code>invalid settings.uIni: must be a positive number</code>，不含輸入值)；數值之0(正數欄)、負數、Infinity與NaN亦為無效(先前不檢而靜默產生失真之摘要)；settings給unit時不使用uTrade，不檢
+計算摘要(opt.withSummary為true)時，settings內摘要所用之數值欄皆不可未給(undefined或null)：uIni、uTrade(給unit者除外)、rTakeProfit、rStopLoss與rFee，opt.withCalcOrderProfitOrLoss為false時只有uIni與uTrade；未給即reject，訊息同無效者(如<code>invalid settings.rFee: must be a non-negative number</code>)，不再產出數值為NaN之摘要；opt.withSummary為false時不檢，未給之欄以undefined運算；settings整個未給(或非物件、空物件)時各欄取預設(uIni 1000、uTrade 1、rTakeProfit 0.05、rStopLoss 0.03、rFee 0.0005)
+strategy.mode非'long'或'short'(訊息為<code>invalid strategy.mode: must be one of 'long', 'short'</code>)、keyOhlc或conds無效(含上述之sym與th)、funGetSeries非函數、settings.unit給了而無效(不是物件、rule之stepSize與minQty與minNotional非正數、buffer非非負數、units非正整數，數字字串視同數字)、settings之數值欄給了而無效或計算摘要所需者未給、settings.intervalSec給了而非60之倍數之正整數或大於31536000(數字或整數字串)、settings.timeBasis給了而非'open'或'span'、timeBasis為'span'而未給intervalSec時reject，且先於任何進場與讀取數據；最大持倉名義(uTradeAllMax)是否超過settings.uIni不檢，由呼叫端以summary自行比較</p>
 <p>Unit Test: <a href="https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs">Github</a></p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="runStrategy.mjs.html">runStrategy.mjs</a>, <a href="runStrategy.mjs.html#line88">line 88</a>
+        <a href="runStrategy.mjs.html">runStrategy.mjs</a>, <a href="runStrategy.mjs.html#line124">line 124</a>
     </li></ul></dd>
     
 
@@ -9271,7 +10823,7 @@ console.log(r.summary.numTrade, r.summary.rWin, r.summary.uEquityFinal)
                 </td>
             
 
-            <td class="description last"><p>輸入策略物件，需含mode('long'或'short')、keyOhlc(K線序列key字串)、conds(條件陣列，各元素為{key,sym,th,opr})、settings({uIni,uTrade,rTakeProfit,rStopLoss,rFee}，可另含unit、intervalSec與timeBasis)欄位</p></td>
+            <td class="description last"><p>輸入策略物件，需含mode('long'或'short')、keyOhlc(K線序列key字串)、conds(條件陣列，各元素為{key,sym,th,opr})、settings({uIni,uTrade,rTakeProfit,rStopLoss,rFee}，可另含unit、intervalSec與timeBasis；整個未給時取預設)欄位</p></td>
         </tr>
 
     
@@ -9410,7 +10962,7 @@ console.log(r.summary.numTrade, r.summary.rWin, r.summary.uEquityFinal)
                 </td>
             
 
-            <td class="description last"><p>輸入是否經calcOrders結算訂單布林值，預設true</p></td>
+            <td class="description last"><p>輸入是否經calcOrders結算訂單布林值，非布林者用預設，預設true</p></td>
         </tr>
 
     
@@ -9450,7 +11002,7 @@ console.log(r.summary.numTrade, r.summary.rWin, r.summary.uEquityFinal)
                 </td>
             
 
-            <td class="description last"><p>輸入是否計算統計摘要布林值，預設true</p></td>
+            <td class="description last"><p>輸入是否計算統計摘要布林值，非布林者用預設，預設true</p></td>
         </tr>
 
     
@@ -9769,6 +11321,477 @@ console.log(r.summary.numTrade, r.summary.rWin, r.summary.uEquityFinal)
 
 
         
+            
+
+    
+
+    <h4 class="name" id="toJson"><span class="type-signature"></span>toJson<span class="signature">(v, name, bFormat<span class="signature-attributes">opt</span>)</span><span class="type-signature"> &rarr; {String}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>序列化為JSON文字, 失敗即throw(內部用, 不入聚合入口與文件)</p>
+<p>以wsemi o2j序列化；無法序列化(含BigInt、循環參考、toJSON拋錯等)時throw，訊息為<code>invalid ${name}: must be serializable to JSON</code>，不含輸入值與原生錯誤之文字(原生訊息帶屬性名，toJSON所拋之文字可為任意內容)
+輸出多檔之函數須先以本函數取得全部內容再開始寫檔，使無法序列化時不寫出任何檔案</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="writeOutput.mjs.html">writeOutput.mjs</a>, <a href="writeOutput.mjs.html#line44">line 44</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-examples">Example</h5>
+    
+    <pre class="prettyprint"><code>console.log(toJson({ a: 1 }, 'ordersSubmit'))
+// => {"a":1}</code></pre>
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+        <th>Attributes</th>
+        
+
+        
+        <th>Default</th>
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>v</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">*</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                </td>
+            
+
+            <td class="description last"><p>輸入值，不可為undefined</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>name</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">String</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                </td>
+            
+
+            <td class="description last"><p>輸入錯誤訊息所用之名稱字串，為該值之來源參數名或欄位名</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>bFormat</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Boolean</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                    <code>false</code>
+                
+                </td>
+            
+
+            <td class="description last"><p>輸入是否縮排2格布林值，預設false</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳JSON文字</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">String</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
+
+        
+            
+
+    
+
+    <h4 class="name" id="writeText"><span class="type-signature"></span>writeText<span class="signature">(fp, text, name)</span><span class="type-signature"> &rarr; {undefined}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>寫出文字檔, 失敗即throw(內部用, 不入聚合入口與文件)</p>
+<p>以wsemi fsWriteTextAtomic寫檔(先寫入同資料夾之暫存檔再改名，故失敗時不留寫到一半之檔案；上層資料夾不存在時自動建立)，回傳之結果經chkFsResult檢查
+失敗時throw，訊息為<code>invalid ${name}: must allow writing files</code>，不含路徑，系統錯誤碼設於錯誤之code</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="writeOutput.mjs.html">writeOutput.mjs</a>, <a href="writeOutput.mjs.html#line22">line 22</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-examples">Example</h5>
+    
+    <pre class="prettyprint"><code>writeText('./result/a.txt', 'abc', 'fdTest')</code></pre>
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>fp</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">String</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入檔案路徑字串</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>text</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">String</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入文字字串</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>name</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">String</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入錯誤訊息所用之名稱字串，為決定寫入位置之參數名</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>無回傳</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">undefined</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
+
+        
     
 
     
@@ -9788,7 +11811,7 @@ console.log(r.summary.numTrade, r.summary.rWin, r.summary.uEquityFinal)
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Wed Dec 23 2026 20:29:04 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Thu Dec 24 2026 05:23:46 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>

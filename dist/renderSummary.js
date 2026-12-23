@@ -12,15 +12,18 @@ let genCard = (opt = {}) => {
         sub = '',
     } = opt
 
+    //esc, title、main與sub以純文字顯示: 轉義HTML特殊字元, 數值與一般文字之顯示不變
+    let esc = (v) => window._.escape(`${v}`)
+
     let h = `
         <div class="stat-card flex items-start gap-4">
             <div class="p-3 rounded-lg ${iconBg} ${iconColor}">
                 <i class="fas ${icon} fa-lg"></i>
             </div>
             <div>
-                <p class="text-sm font-medium text-gray-500">${title}</p>
-                <p class="text-2xl font-bold ${mainColor}">${main}</p>
-                <p class="text-md font-semibold text-gray-500">${sub}</p>
+                <p class="text-sm font-medium text-gray-500">${esc(title)}</p>
+                <p class="text-2xl font-bold ${mainColor}">${esc(main)}</p>
+                <p class="text-md font-semibold text-gray-500">${esc(sub)}</p>
             </div>
         </div>
     `

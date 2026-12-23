@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#buildBaseUnitNotional">buildBaseUnitNotional</a></li><li><a href="global.html#buildKLinesTpSl">buildKLinesTpSl</a></li><li><a href="global.html#buildOtt">buildOtt</a></li><li><a href="global.html#buildStrategyFastSession">buildStrategyFastSession</a></li><li><a href="global.html#calcBaseUnitQuantity">calcBaseUnitQuantity</a></li><li><a href="global.html#calcBtDays">calcBtDays</a></li><li><a href="global.html#calcDayHoldOpen">calcDayHoldOpen</a></li><li><a href="global.html#calcDayHoldSpan">calcDayHoldSpan</a></li><li><a href="global.html#calcOrders">calcOrders</a></li><li><a href="global.html#calcOrdersRatio">calcOrdersRatio</a></li><li><a href="global.html#calcOrdersSummary">calcOrdersSummary</a></li><li><a href="global.html#calcOrdersSummarySimple">calcOrdersSummarySimple</a></li><li><a href="global.html#calcSummary">calcSummary</a></li><li><a href="global.html#closeAndSummaryOrders">closeAndSummaryOrders</a></li><li><a href="global.html#genKLinesTpSl">genKLinesTpSl</a></li><li><a href="global.html#genReport">genReport</a></li><li><a href="global.html#genReportCore">genReportCore</a></li><li><a href="global.html#loadKLinesTpSl">loadKLinesTpSl</a></li><li><a href="global.html#ott">ott</a></li><li><a href="global.html#parseBarTime">parseBarTime</a></li><li><a href="global.html#parseNum">parseNum</a></li><li><a href="global.html#parseSettingsNum">parseSettingsNum</a></li><li><a href="global.html#runStrategies">runStrategies</a></li><li><a href="global.html#runStrategiesAndBacktest">runStrategiesAndBacktest</a></li><li><a href="global.html#runStrategy">runStrategy</a></li><li><a href="global.html#settleOrderPnl">settleOrderPnl</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#buildBaseUnitNotional">buildBaseUnitNotional</a></li><li><a href="global.html#buildKLinesTpSl">buildKLinesTpSl</a></li><li><a href="global.html#buildOtt">buildOtt</a></li><li><a href="global.html#buildStrategyFastSession">buildStrategyFastSession</a></li><li><a href="global.html#calcBaseUnitQuantity">calcBaseUnitQuantity</a></li><li><a href="global.html#calcBtDays">calcBtDays</a></li><li><a href="global.html#calcDayHoldOpen">calcDayHoldOpen</a></li><li><a href="global.html#calcDayHoldSpan">calcDayHoldSpan</a></li><li><a href="global.html#calcOrders">calcOrders</a></li><li><a href="global.html#calcOrdersRatio">calcOrdersRatio</a></li><li><a href="global.html#calcOrdersSummary">calcOrdersSummary</a></li><li><a href="global.html#calcOrdersSummarySimple">calcOrdersSummarySimple</a></li><li><a href="global.html#calcSummary">calcSummary</a></li><li><a href="global.html#closeAndSummaryOrders">closeAndSummaryOrders</a></li><li><a href="global.html#genKLinesTpSl">genKLinesTpSl</a></li><li><a href="global.html#genReport">genReport</a></li><li><a href="global.html#genReportCore">genReportCore</a></li><li><a href="global.html#genReportHtml">genReportHtml</a></li><li><a href="global.html#getSettingsReqKeys">getSettingsReqKeys</a></li><li><a href="global.html#loadKLinesTpSl">loadKLinesTpSl</a></li><li><a href="global.html#ott">ott</a></li><li><a href="global.html#parseBarTime">parseBarTime</a></li><li><a href="global.html#parseCond">parseCond</a></li><li><a href="global.html#parseMode">parseMode</a></li><li><a href="global.html#parseNum">parseNum</a></li><li><a href="global.html#parseNumReq">parseNumReq</a></li><li><a href="global.html#parseSettingsNum">parseSettingsNum</a></li><li><a href="global.html#readNumOpt">readNumOpt</a></li><li><a href="global.html#readStrategy">readStrategy</a></li><li><a href="global.html#runStrategies">runStrategies</a></li><li><a href="global.html#runStrategiesAndBacktest">runStrategiesAndBacktest</a></li><li><a href="global.html#runStrategy">runStrategy</a></li><li><a href="global.html#settleOrderPnl">settleOrderPnl</a></li><li><a href="global.html#toJson">toJson</a></li><li><a href="global.html#writeText">writeText</a></li></ul>
     
 </nav>
 
@@ -49,9 +49,12 @@
 import first from 'lodash-es/first.js'
 import get from 'lodash-es/get.js'
 import last from 'lodash-es/last.js'
+import map from 'lodash-es/map.js'
 import size from 'lodash-es/size.js'
 import arrSort from 'wsemi/src/arrSort.mjs'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
 import haskey from 'wsemi/src/haskey.mjs'
+import isbol from 'wsemi/src/isbol.mjs'
 import isearr from 'wsemi/src/isearr.mjs'
 import iseobj from 'wsemi/src/iseobj.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
@@ -62,28 +65,61 @@ import calcOrdersRatio from './calcOrdersRatio.mjs'
 import calcOrdersSummary from './calcOrdersSummary.mjs'
 import buildBaseUnitNotional from './buildBaseUnitNotional.mjs'
 import { parseBarTime } from './barTime.mjs'
-import parseSettingsNum from './parseSettings.mjs'
+import { chkMode, parseCond } from './parseCond.mjs'
+import parseSettingsNum, { getSettingsReqKeys } from './parseSettings.mjs'
+
+
+/**
+ * 讀取並檢測策略之mode、keyOhlc與conds(內部用, 不入聚合入口與文件)
+ *
+ * 供runStrategy拒收，與runStrategies於略過個別策略時取得固定訊息，使兩處判準一致；conds各元素之sym與th另由parseCond檢測
+ *
+ * @function
+ * @param {*} strategy 輸入策略物件
+ * @param {String} name 輸入錯誤訊息所用之名稱字串
+ * @returns {Object} 回傳物件，內含msg(錯誤訊息字串，不含輸入值，無誤為空字串)、mode、keyOhlc與conds欄位
+ * @example
+ *
+ * console.log(readStrategy({ mode: 'long', conds: [{ key: 'sig' }] }, 'strategy').msg)
+ * // => invalid strategy.keyOhlc
+ *
+ */
+let readStrategy = (strategy, name) => {
+    let mode = get(strategy, 'mode', '')
+    let keyOhlc = get(strategy, 'keyOhlc', '')
+    let conds = get(strategy, 'conds', [])
+    let msg = chkMode(mode, `${name}.mode`)
+    if (!msg &amp;&amp; !isestr(keyOhlc)) {
+        msg = `invalid ${name}.keyOhlc`
+    }
+    if (!msg &amp;&amp; !isearr(conds)) {
+        msg = `invalid ${name}.conds`
+    }
+    return { msg, mode, keyOhlc, conds }
+}
 
 
 /**
  * 執行單一策略回測
  *
  * 於各時間點以conds判斷觸發下單(各條件以sym與th比較該key序列之param值，opr為'and'須全真、'or'至少一真)
+ * conds各元素之sym未給(undefined)為'>'，給了須為'>'或'&lt;'；th未給(undefined或null)為0，給了須為有效數字(數字或數字字串，數字字串轉為Number後比較)；其餘reject，訊息為`invalid strategy.conds[索引].sym: must be one of '>', '&lt;'`或`invalid strategy.conds[索引].th: must be a finite number`
  * 觸發時以該K棒Close下單，並依settings計算止盈止損價格，再經calcOrders結算與calcOrdersRatio、calcOrdersSummary統計
  * 僅於全部conds序列皆有值之共同時間點判斷觸發
  * settings給unit({rule,buffer,units}，見calcBaseUnitQuantity)時，各單之uTrade改為依基礎單位之名義(units×q0(進場價)×進場價，不使用settings.uTrade)、uFee為rFee×該單uTrade，其餘算式不變；未給(undefined或null)unit時行為與輸出不變
  * settings給intervalSec(每根K線之秒數)與timeBasis(時間口徑)時交給calcOrdersRatio與calcOrdersSummary：timeBasis為'span'(須同時給intervalSec)時dayHold為進場棒收盤至出場棒收盤之時長(日，無條件進位，至少1日)、btDays計至末根收盤，rProfitOrLossDay、rSharpe、btYears、年化與等效年化隨之改變；未給或'open'時行為與輸出不變，只給intervalSec亦不變；摘要不回寫此二選項；不檢查intervalSec與K線之實際間距(不符時'span'之btDays失真)
- * settings之數值欄(uIni、uTrade、rTakeProfit、rStopLoss為正數，rFee為非負數)收數字或數字字串(去頭尾空白後轉換，同unit之慣例)，通過即轉為Number且其後只用轉換值(給數字字串與給數字之訂單與摘要逐位相同，不再以原字串運算而使摘要靜默失真)；給了(非undefined與null)而無效即reject、不改用預設(訊息如`invalid settings.uIni: must be a positive number`，不含輸入值)；數值之0(正數欄)、負數、Infinity與NaN亦為無效(先前不檢而靜默產生失真之摘要)；未給(undefined或null)者維持原行為；settings給unit時不使用uTrade，不檢
- * strategy.mode非'long'或'short'、keyOhlc或conds無效、funGetSeries非函數、settings.unit給了而無效(不是物件、rule之stepSize與minQty與minNotional非正數、buffer非非負數、units非正整數，數字字串視同數字)、settings之數值欄給了而無效、settings.intervalSec給了而非60之倍數之正整數或大於31536000(數字或整數字串)、settings.timeBasis給了而非'open'或'span'、timeBasis為'span'而未給intervalSec時reject，且先於任何進場與讀取數據；最大持倉名義(uTradeAllMax)是否超過settings.uIni不檢，由呼叫端以summary自行比較
+ * settings之數值欄(uIni、uTrade、rTakeProfit、rStopLoss為正數，rFee為非負數)收數字或數字字串(去頭尾空白後轉換，同unit之慣例)，通過即轉為Number且其後只用轉換值(給數字字串與給數字之訂單與摘要逐位相同，不再以原字串運算而使摘要靜默失真)；給了(非undefined與null)而無效即reject、不改用預設(訊息如`invalid settings.uIni: must be a positive number`，不含輸入值)；數值之0(正數欄)、負數、Infinity與NaN亦為無效(先前不檢而靜默產生失真之摘要)；settings給unit時不使用uTrade，不檢
+ * 計算摘要(opt.withSummary為true)時，settings內摘要所用之數值欄皆不可未給(undefined或null)：uIni、uTrade(給unit者除外)、rTakeProfit、rStopLoss與rFee，opt.withCalcOrderProfitOrLoss為false時只有uIni與uTrade；未給即reject，訊息同無效者(如`invalid settings.rFee: must be a non-negative number`)，不再產出數值為NaN之摘要；opt.withSummary為false時不檢，未給之欄以undefined運算；settings整個未給(或非物件、空物件)時各欄取預設(uIni 1000、uTrade 1、rTakeProfit 0.05、rStopLoss 0.03、rFee 0.0005)
+ * strategy.mode非'long'或'short'(訊息為`invalid strategy.mode: must be one of 'long', 'short'`)、keyOhlc或conds無效(含上述之sym與th)、funGetSeries非函數、settings.unit給了而無效(不是物件、rule之stepSize與minQty與minNotional非正數、buffer非非負數、units非正整數，數字字串視同數字)、settings之數值欄給了而無效或計算摘要所需者未給、settings.intervalSec給了而非60之倍數之正整數或大於31536000(數字或整數字串)、settings.timeBasis給了而非'open'或'span'、timeBasis為'span'而未給intervalSec時reject，且先於任何進場與讀取數據；最大持倉名義(uTradeAllMax)是否超過settings.uIni不檢，由呼叫端以summary自行比較
  *
  * Unit Test: {@link https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs Github}
  * @function
  * @param {Function} ott 輸入時區時間函數，傳入時間字串回傳dayjs時間物件(可用src/ott.mjs或自行以dayjs包裝)
- * @param {Object} strategy 輸入策略物件，需含mode('long'或'short')、keyOhlc(K線序列key字串)、conds(條件陣列，各元素為{key,sym,th,opr})、settings({uIni,uTrade,rTakeProfit,rStopLoss,rFee}，可另含unit、intervalSec與timeBasis)欄位
+ * @param {Object} strategy 輸入策略物件，需含mode('long'或'short')、keyOhlc(K線序列key字串)、conds(條件陣列，各元素為{key,sym,th,opr})、settings({uIni,uTrade,rTakeProfit,rStopLoss,rFee}，可另含unit、intervalSec與timeBasis；整個未給時取預設)欄位
  * @param {Function} funGetSeries 輸入序列查詢async函數，依key回傳時間序列陣列
  * @param {Object} [opt={}] 輸入設定物件，預設{}
- * @param {Boolean} [opt.withCalcOrderProfitOrLoss=true] 輸入是否經calcOrders結算訂單布林值，預設true
- * @param {Boolean} [opt.withSummary=true] 輸入是否計算統計摘要布林值，預設true
+ * @param {Boolean} [opt.withCalcOrderProfitOrLoss=true] 輸入是否經calcOrders結算訂單布林值，非布林者用預設，預設true
+ * @param {Boolean} [opt.withSummary=true] 輸入是否計算統計摘要布林值，非布林者用預設，預設true
  * @returns {Promise} 回傳Promise，resolve為{orders,summary}物件
  * @example
  *
@@ -134,23 +170,14 @@ import parseSettingsNum from './parseSettings.mjs'
  */
 let runStrategy = async(ott, strategy, funGetSeries, opt = {}) => {
 
-    //mode
-    let mode = get(strategy, 'mode', '')
-    if (mode !== 'long' &amp;&amp; mode !== 'short') {
-        throw new Error(`invalid strategy.mode[${mode}] not 'long' or 'short'`)
+    //mode, keyOhlc, conds
+    let { msg, mode, keyOhlc, conds } = readStrategy(strategy, 'strategy')
+    if (msg) {
+        throw new Error(msg)
     }
 
-    //keyOhlc
-    let keyOhlc = get(strategy, 'keyOhlc', '')
-    if (!isestr(keyOhlc)) {
-        throw new Error(`invalid strategy.keyOhlc`)
-    }
-
-    //conds
-    let conds = get(strategy, 'conds', [])
-    if (!isearr(conds)) {
-        throw new Error(`invalid strategy.conds`)
-    }
+    //cs, 各條件之比較方向、門檻與組合方式, 給了而無效於此throw(先於讀取數據與任何進場)
+    let cs = map(conds, (cond, i) => parseCond(cond, 'strategy.conds', i))
 
     //nps
     let nps = size(conds)
@@ -181,14 +208,20 @@ let runStrategy = async(ott, strategy, funGetSeries, opt = {}) => {
     //bt, 每根時長與時間口徑(settings.intervalSec, settings.timeBasis), 給了而無效於此throw(先於任何進場)
     let bt = parseBarTime(st, 'settings')
 
-    //ps, settings之數值欄(uIni, uTrade, rTakeProfit, rStopLoss, rFee)之檢測與轉型, 給了而無效於此throw(先於任何進場), 通過即轉為Number且其後只用轉換值(數字字串與數字結果逐位相同); 未給(undefined或null)者維持原值; 給settings.unit時uTrade不使用故不檢
-    let ps = parseSettingsNum(st, 'settings', { skipUTrade: bu !== null })
+    //rd
+    let rd = getOptReader('w-trade-backtest runStrategy', opt)
 
     //withCalcOrderProfitOrLoss
-    let withCalcOrderProfitOrLoss = get(opt, 'withCalcOrderProfitOrLoss', true)
+    let withCalcOrderProfitOrLoss = rd('withCalcOrderProfitOrLoss', true, isbol, 'a boolean', 'true')
 
     //withSummary
-    let withSummary = get(opt, 'withSummary', true)
+    let withSummary = rd('withSummary', true, isbol, 'a boolean', 'true')
+
+    //reqKeys, 計算摘要所用而無預設值之數值欄, 未給即拒收(settings整個未給者已取預設); 不計算摘要時不使用故不檢
+    let reqKeys = getSettingsReqKeys(withCalcOrderProfitOrLoss, withSummary)
+
+    //ps, settings之數值欄(uIni, uTrade, rTakeProfit, rStopLoss, rFee)之檢測與轉型, 給了而無效於此throw(先於任何進場), 通過即轉為Number且其後只用轉換值(數字字串與數字結果逐位相同); 未給(undefined或null)而不在reqKeys者維持原值; 給settings.unit時uTrade不使用故不檢
+    let ps = parseSettingsNum(st, 'settings', { skipUTrade: bu !== null, reqKeys })
 
     //arrOhlc
     let arrOhlc = await funGetSeries(keyOhlc)
@@ -196,7 +229,7 @@ let runStrategy = async(ott, strategy, funGetSeries, opt = {}) => {
 
     //因conds需要各時間點都有值才能做交集判斷, 所以須提取各conds所需數據且皆為同起訖時間之長度
     let kpTimeNum = {} //儲存各數據之全部數據時間, 若出現相同數據時間就+1, 若該時間內累計數字等同於數據種數, 就代表該時間為全部數據皆有之時間
-    let kpArrParams = {} //儲存各數據
+    let kpArrParams = new Map() //儲存各數據, 鍵為cond.key(外部值, 故用Map: 以物件儲存時'constructor'等原型鏈上之名稱會被視為已有而把數據寫到全域物件上)
     await pmSeries(conds, async (p) => {
 
         //arr
@@ -204,9 +237,10 @@ let runStrategy = async(ott, strategy, funGetSeries, opt = {}) => {
         // console.log('arr', arr)
 
         //default
-        if (!haskey(kpArrParams, p.key)) {
-            kpArrParams[p.key] = {}
+        if (!kpArrParams.has(p.key)) {
+            kpArrParams.set(p.key, {})
         }
+        let kpParam = kpArrParams.get(p.key)
 
         //save
         each(arr, (v) => {
@@ -214,7 +248,7 @@ let runStrategy = async(ott, strategy, funGetSeries, opt = {}) => {
             //v.param
 
             //save param
-            kpArrParams[p.key][v.time] = v.param
+            kpParam[v.time] = v.param
 
             //default
             if (!haskey(kpTimeNum, v.time)) {
@@ -250,18 +284,6 @@ let runStrategy = async(ott, strategy, funGetSeries, opt = {}) => {
         })
     }
 
-    //kpParams, 儲存各有效時間之各數據
-    let kpParams = {}
-    if (true) {
-        each(timeEff, (time) => {
-            kpParams[time] = {}
-            each(conds, (p) => {
-                kpParams[time][p.key] = kpArrParams[p.key][time]
-            })
-        })
-        // console.log('kpParams', kpParams)
-    }
-
     //timeOhlcStart, timeOhlcEnd
     let timeOhlcStart = get(first(arrOhlc), 'time', '')
     let timeOhlcEnd = get(last(arrOhlc), 'time', '')
@@ -292,33 +314,17 @@ let runStrategy = async(ott, strategy, funGetSeries, opt = {}) => {
             each(conds, (cond, kcond) => {
 
                 //y, 儲存值
-                let y = kpParams[time][cond.key]
+                let y = kpArrParams.get(cond.key)[time]
                 // console.log(time, cond.key, 'y', y)
 
-                //sym, th, opr
-                let sym = get(cond, 'sym', '>')
-                let th = get(cond, 'th', 0)
-                let opr = get(cond, 'opr', null)
-                if (opr !== 'and' &amp;&amp; opr !== 'or') {
-                    opr = 'and'
-                }
-                // console.log(time, cond.key, 'sym', sym)
-                // console.log(time, cond.key, 'th', th)
-                // console.log(time, cond.key, 'opr', opr)
-
-                //b
-                let b = false
-                if (sym === '>') {
-                    b = y > th
-                }
-                else {
-                    b = y &lt; th
-                }
+                //gt, th, isOr, 已檢測與轉型
+                let { gt, th, isOr } = cs[kcond]
+                // console.log(time, cond.key, 'gt', gt, 'th', th, 'isOr', isOr)
 
                 //push
                 bs.push({
-                    opr,
-                    b,
+                    isOr,
+                    b: gt ? y > th : y &lt; th,
                 })
 
             })
@@ -326,8 +332,8 @@ let runStrategy = async(ott, strategy, funGetSeries, opt = {}) => {
             //依各 cond 的 opr 分組合成 bTrigger:
             //  'and' 組 → 全部須為 true(必要條件); 'or' 組 → 至少一個 true(選擇條件, 無 or 組則不約束)
             //  bTrigger = (所有 and 條件皆真) AND (任一 or 條件為真 或 根本沒有 or 條件)
-            let okAnd = bs.filter((v) => v.opr === 'and').every((v) => v.b) //空 and 組 → every 回 true(無約束)
-            let bsOr = bs.filter((v) => v.opr === 'or')
+            let okAnd = bs.filter((v) => !v.isOr).every((v) => v.b) //空 and 組 → every 回 true(無約束)
+            let bsOr = bs.filter((v) => v.isOr)
             let okOr = bsOr.length === 0 || bsOr.some((v) => v.b) //沒有 or 條件 → 不約束; 有則至少一個須真
             bTrigger = okAnd &amp;&amp; okOr
 
@@ -449,6 +455,7 @@ let runStrategy = async(ott, strategy, funGetSeries, opt = {}) => {
 }
 
 
+export { readStrategy }
 export default runStrategy
 </code></pre>
         </article>
@@ -464,7 +471,7 @@ export default runStrategy
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Wed Dec 23 2026 20:29:04 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Thu Dec 24 2026 05:23:46 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>
