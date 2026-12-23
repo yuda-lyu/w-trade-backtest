@@ -23,8 +23,9 @@ describe('calcSummary', function() {
         assert.ok(approx(sm.uEquityFinal, 1006.7), `uEquityFinal=${sm.uEquityFinal}`)
     })
 
-    it('timeOhlcStart非有效字串時reject', async function() {
-        await assert.rejects(calcSummary(ott, 1000, [], '', t20), { message: `invalid timeOhlcStart[]` })
+    it('timeOhlcStart、timeOhlcEnd非有效字串時reject, 訊息不含輸入值', async function() {
+        await assert.rejects(calcSummary(ott, 1000, [], '', t20), { message: `invalid timeOhlcStart: must be a non-empty string` })
+        await assert.rejects(calcSummary(ott, 1000, [], t00, 6), { message: `invalid timeOhlcEnd: must be a non-empty string` })
     })
 
 })

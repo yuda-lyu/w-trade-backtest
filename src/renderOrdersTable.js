@@ -5,6 +5,9 @@ let renderOrdersTable = (ele, orders, opt = {}) => {
     let _ = window._
     let w = window.wsemi
 
+    //esc, 使用端之文字(如sid)以純文字顯示: 轉義HTML特殊字元, 數值與一般文字之顯示不變
+    let esc = (v) => _.escape(`${v}`)
+
     if (!w.isEle(ele)) {
         throw new Error(`invalid ele`)
     }
@@ -67,7 +70,8 @@ let renderOrdersTable = (ele, orders, opt = {}) => {
     let cfg = _.merge({}, optDef, opt)
 
     let hHead = _.map(cfg.columns, key => {
-        let label = _.get(cfg.columnTranslations, key, key)
+        //columnTranslations為HTML(可含<br>), 未對應者顯示欄名本身
+        let label = _.get(cfg.columnTranslations, key, esc(key))
         return `<th scope="col" class="px-4 py-3">${label}</th>`
     }).join('')
 
@@ -90,7 +94,7 @@ let renderOrdersTable = (ele, orders, opt = {}) => {
             let format = cfg.formatters[key]
 
             if (_.isFunction(format)) {
-                value = format(value, order, rowIndex)
+                value = format(value, order, rowIndex) //回傳值為HTML
             }
             else {
                 switch (key) {
@@ -195,6 +199,7 @@ let renderOrdersTable = (ele, orders, opt = {}) => {
                 default:
                     break
                 }
+                value = esc(value)
             }
 
             hBody += `<td class="${cellClass}">${value}</td>`

@@ -110,6 +110,19 @@ describe('loadKLinesTpSl', function() {
         assert.strictEqual(orders2[0].modeResult, 'profit')
     })
 
+    it('maxExitTime未給(undefined、null)為不限; 給了而非秒時間字串YYYY-MM-DDTHH:mm:ss即throw, 不靜默忽略或以不同格式比較', async function() {
+        let fpJson = await buildCache('lkts-maxexit-bad')
+        let r = loadKLinesTpSl(fpJson)
+        let ref = r.ordersFromBars('long', 5, [t00, t16])
+        assert.strictEqual(ref[1].timeEnd, t20)
+        for (let v of [undefined, null]) {
+            assert.deepStrictEqual(r.ordersFromBars('long', 5, [t00, t16], { maxExitTime: v }), ref)
+        }
+        for (let v of ['', 0, 1577800000000, new Date(0), '2020-01-01', '2020-01-01 08:00:00', '2020-01-01T08:00:00Z', '2020-02-30T00:00:00', 'x', true, false, NaN, {}]) {
+            assert.throws(() => r.ordersFromBars('long', 5, [t00], { maxExitTime: v }), { message: `invalid opt.maxExitTime: must be a time string 'YYYY-MM-DDTHH:mm:ss'` }, String(v))
+        }
+    })
+
     it('快取內查無之進場時間會被濾除, opt未給時uTrade為1且rFee為0.0005', async function() {
         let fpJson = await buildCache('lkts-filter')
         let r = loadKLinesTpSl(fpJson)
@@ -151,8 +164,22 @@ describe('loadKLinesTpSl', function() {
 
     it('fpJson非有效字串或非檔案時throw', function() {
         let fp = path.resolve(fdTmp, 'lkts-none', 'kltpsl.json')
-        assert.throws(() => loadKLinesTpSl(''), { message: `invalid fpJson` })
-        assert.throws(() => loadKLinesTpSl(fp), { message: `fpJson[${fp}] is not a file` })
+        //規格: 訊息固定且不含路徑
+        assert.throws(() => loadKLinesTpSl(''), { message: `invalid fpJson: must be a non-empty string` })
+        assert.throws(() => loadKLinesTpSl(fp), { message: `invalid fpJson: must be an existing file` })
+    })
+
+    it('fpJson內容非有效JSON、或根、meta、bars任一不是物件時於載入即throw, 訊息不含檔案內容', function() {
+        let fp = path.resolve(fdTmp, 'lkts-shape', 'kltpsl.json')
+        fs.mkdirSync(path.dirname(fp), { recursive: true })
+        let bads = ['', '{"secret":', 'null', '5', '"x"', '[]', '{}', '{"meta":{}}', '{"bars":{}}', '{"meta":null,"bars":{}}', '{"meta":{},"bars":[]}', '{"meta":[],"bars":{}}']
+        for (let c of bads) {
+            fs.writeFileSync(fp, c, 'utf8')
+            assert.throws(() => loadKLinesTpSl(fp), { message: `invalid fpJson: must be a cache file written by buildKLinesTpSl` }, c)
+        }
+        //正向對照: 形狀符合者可載入
+        fs.writeFileSync(fp, JSON.stringify({ meta: {}, bars: { [t00]: { close: 100, long_5: { win: 1, timeEnd: t04 } } } }), 'utf8')
+        assert.strictEqual(loadKLinesTpSl(fp).ordersFromBars('long', 5, [t00])[0].timeEnd, t04)
     })
 
 })

@@ -1,16 +1,22 @@
+import getOptReader from 'wsemi/src/getOptReader.mjs'
+import { parseNumReq, readNumOpt } from './parseSettings.mjs'
+
+
 /**
  * 計算各K線進場後之止盈止損先觸結果
  *
  * 以各根K線收盤價為進場價，往後逐根K線掃描first-touch，long以Low<=進場價*(1-sl)判止損、High>=進場價*(1+tp)判止盈
  * short以High>=進場價*(1+sl)判止損、Low<=進場價*(1-tp)判止盈，同根同時觸發時皆先判止損
  * 末根K線與掃描至序列末仍未觸發者視為未結，win為-1且pnl與hold為NaN
+ * opt.tp、opt.sl須為正數，收數字或數字字串並轉為Number(其後只用轉換值)；未給或給了而無效(0、負數、NaN、Infinity等)時throw，訊息為`invalid opt.tp: must be a positive number`或opt.sl
+ * opt.mode未給(undefined或null)為'long'，給了而非'long'或'short'(含空字串)時throw，訊息為`invalid opt.mode: must be one of 'long', 'short'`；opt給了而非一般物件時throw
  *
  * Unit Test: {@link https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs Github}
  * @function
  * @param {Array} arrOhlc 輸入K線陣列，各元素需含time(秒時間字串)、Close、High、Low欄位，且依時間由小至大排序
  * @param {Object} [opt={}] 輸入設定物件，預設{}
- * @param {Number} opt.tp 輸入止盈比例正數，如0.05代表5%
- * @param {Number} opt.sl 輸入止損比例正數，如0.05代表5%
+ * @param {Number|String} opt.tp 輸入止盈比例正數或數字字串，如0.05代表5%
+ * @param {Number|String} opt.sl 輸入止損比例正數或數字字串，如0.05代表5%
  * @param {String} [opt.mode='long'] 輸入交易方向字串，可為'long'或'short'，預設'long'
  * @returns {Object} 回傳物件，內含time(時間字串陣列)、pnl(Float64Array，止盈為tp、止損為-sl、未結為NaN)、win(Int8Array，1為止盈先觸、0為止損先觸、-1為未結)、hold(Float64Array，出場K線與進場K線之位移根數，未結為NaN)欄位，各陣列長度同arrOhlc且index對應
  * @example
@@ -35,8 +41,15 @@
  */
 let genKLinesTpSl = (arrOhlc, opt = {}) => {
 
-    let tp = opt.tp; let sl = opt.sl; let mode = opt.mode || 'long'
-    if (!(tp > 0) || !(sl > 0)) throw new Error(`genKLinesTpSl: invalid tp[${tp}] / sl[${sl}]`)
+    //rd
+    let rd = getOptReader('w-trade-backtest genKLinesTpSl', opt)
+
+    //tp, sl, 必須給之正數, 數字字串轉為Number後使用(以原字串運算時1+'0.05'為字串相接)
+    let tp = parseNumReq(readNumOpt(rd, 'tp', undefined, 'p'), 'p', 'opt.tp')
+    let sl = parseNumReq(readNumOpt(rd, 'sl', undefined, 'p'), 'p', 'opt.sl')
+
+    //mode
+    let mode = rd.strictEnum('mode', 'long', ['long', 'short'])
 
     let n = arrOhlc.length
     let time = new Array(n)

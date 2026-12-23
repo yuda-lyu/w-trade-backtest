@@ -205,7 +205,7 @@ describe('buildStrategyFastSession', function() {
             serieses: { sig: buildArrSig() },
         })
         assert.throws(() => session.evaluate({ conds: [], tp: 0.05, sl: 0.03, settings: st }), /invalid conds/)
-        assert.throws(() => session.evaluate({ conds: [{ key: 'nope', sym: '>', th: 0.5 }], tp: 0.05, sl: 0.03, settings: st }), /not in opt\.serieses/)
+        assert.throws(() => session.evaluate({ conds: [{ key: 'nope', sym: '>', th: 0.5 }], tp: 0.05, sl: 0.03, settings: st }), { message: 'invalid conds[0].key: must be a key of opt.serieses' })
     })
 
     it('opt.tpsls預建與惰性建置結果一致', function() {

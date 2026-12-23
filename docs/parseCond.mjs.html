@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    
+    <meta charset="utf-8">
+    <title>parseCond.mjs - Documentation</title>
+    
+    
+    <script src="scripts/prettify/prettify.js"></script>
+    <script src="scripts/prettify/lang-css.js"></script>
+    <!--[if lt IE 9]>
+      <script src="//html5shiv.googlecode.com/svn/trunk/html5.js"></script>
+    <![endif]-->
+    <link type="text/css" rel="stylesheet" href="styles/prettify.css">
+    <link type="text/css" rel="stylesheet" href="styles/jsdoc.css">
+    <script src="scripts/nav.js" defer></script>
+    
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body>
+
+<input type="checkbox" id="nav-trigger" class="nav-trigger" />
+<label for="nav-trigger" class="navicon-button x">
+  <div class="navicon"></div>
+</label>
+
+<label for="nav-trigger" class="overlay"></label>
+
+<nav >
+    
+    
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#buildBaseUnitNotional">buildBaseUnitNotional</a></li><li><a href="global.html#buildKLinesTpSl">buildKLinesTpSl</a></li><li><a href="global.html#buildOtt">buildOtt</a></li><li><a href="global.html#buildStrategyFastSession">buildStrategyFastSession</a></li><li><a href="global.html#calcBaseUnitQuantity">calcBaseUnitQuantity</a></li><li><a href="global.html#calcBtDays">calcBtDays</a></li><li><a href="global.html#calcDayHoldOpen">calcDayHoldOpen</a></li><li><a href="global.html#calcDayHoldSpan">calcDayHoldSpan</a></li><li><a href="global.html#calcOrders">calcOrders</a></li><li><a href="global.html#calcOrdersRatio">calcOrdersRatio</a></li><li><a href="global.html#calcOrdersSummary">calcOrdersSummary</a></li><li><a href="global.html#calcOrdersSummarySimple">calcOrdersSummarySimple</a></li><li><a href="global.html#calcSummary">calcSummary</a></li><li><a href="global.html#closeAndSummaryOrders">closeAndSummaryOrders</a></li><li><a href="global.html#genKLinesTpSl">genKLinesTpSl</a></li><li><a href="global.html#genReport">genReport</a></li><li><a href="global.html#genReportCore">genReportCore</a></li><li><a href="global.html#genReportHtml">genReportHtml</a></li><li><a href="global.html#getSettingsReqKeys">getSettingsReqKeys</a></li><li><a href="global.html#loadKLinesTpSl">loadKLinesTpSl</a></li><li><a href="global.html#ott">ott</a></li><li><a href="global.html#parseBarTime">parseBarTime</a></li><li><a href="global.html#parseCond">parseCond</a></li><li><a href="global.html#parseMode">parseMode</a></li><li><a href="global.html#parseNum">parseNum</a></li><li><a href="global.html#parseNumReq">parseNumReq</a></li><li><a href="global.html#parseSettingsNum">parseSettingsNum</a></li><li><a href="global.html#readNumOpt">readNumOpt</a></li><li><a href="global.html#readStrategy">readStrategy</a></li><li><a href="global.html#runStrategies">runStrategies</a></li><li><a href="global.html#runStrategiesAndBacktest">runStrategiesAndBacktest</a></li><li><a href="global.html#runStrategy">runStrategy</a></li><li><a href="global.html#settleOrderPnl">settleOrderPnl</a></li><li><a href="global.html#toJson">toJson</a></li><li><a href="global.html#writeText">writeText</a></li></ul>
+    
+</nav>
+
+<div id="main">
+    
+    <h1 class="page-title">parseCond.mjs</h1>
+    
+
+    
+
+
+
+    
+    <section>
+        <article>
+            <pre class="prettyprint source linenums"><code>import get from 'lodash-es/get.js'
+import isenum from 'wsemi/src/isenum.mjs'
+import cdbl from 'wsemi/src/cdbl.mjs'
+
+
+/**
+ * 檢測交易方向(內部用, 不入聚合入口與文件)
+ *
+ * 只收'long'與'short'(區分大小寫)，其餘(含undefined、null與空字串)throw，訊息為`invalid ${name}: must be one of 'long', 'short'`，不含輸入值
+ * 有預設值之選項於未給時由呼叫端先取預設；方向若以「非'long'即當作'short'」處理，誤打之方向會得到反向之結果而不報錯
+ *
+ * @function
+ * @param {*} v 輸入值
+ * @param {String} name 輸入錯誤訊息所用之名稱字串
+ * @returns {String} 回傳'long'或'short'
+ * @example
+ *
+ * console.log(parseMode('short', 'opt.mode'))
+ * // => short
+ *
+ */
+let parseMode = (v, name) => {
+    let msg = chkMode(v, name)
+    if (msg) {
+        throw new Error(msg)
+    }
+    return v
+}
+
+
+//chkMode, 檢測持倉方向, 回傳錯誤訊息字串(無誤為空字串; 內部用, 不入文件)
+let chkMode = (v, name) => (v !== 'long' &amp;&amp; v !== 'short') ? `invalid ${name}: must be one of 'long', 'short'` : ''
+
+
+/**
+ * 解析並檢測單一觸發條件之比較方向、門檻與組合方式(內部用, 不入聚合入口與文件)
+ *
+ * 供runStrategy、runStrategies(先於任何策略之執行)與buildStrategyFastSession之evaluate共用，使各入口之判準一致
+ * sym未給(undefined)為'>'，給了須為'>'或'&lt;'，其餘(含null、'>='、'&lt;=')throw；null不視為未給：以往null為比小於，改取預設'>'會使方向靜默反轉
+ * th未給(undefined或null)為0，給了須為有效數字(wsemi isenum，有限數字或數字字串)，數字原樣回傳(含-0)，數字字串以cdbl轉為Number；其餘(NaN、Infinity、布林、物件等)throw
+ * opr為'or'者isOr為true，其餘一律為'and'
+ * 訊息為`invalid ${name}[${i}].sym: must be one of '>', '&lt;'`與`invalid ${name}[${i}].th: must be a finite number`，不含輸入值，於throw時才組合(快速評估之熱路徑)
+ *
+ * @function
+ * @param {Object} cond 輸入條件物件，可含sym、th、opr欄位
+ * @param {String} name 輸入錯誤訊息所用之條件陣列名稱字串
+ * @param {Number} i 輸入條件於陣列內之索引數字
+ * @returns {Object} 回傳物件，內含gt(是否比大於布林值)、th(門檻數字)與isOr(是否為'or'組布林值)
+ * @example
+ *
+ * console.log(parseCond({ key: 'sig', sym: '&lt;', th: '0.5' }, 'strategy.conds', 0))
+ * // => { gt: false, th: 0.5, isOr: false }
+ *
+ */
+let parseCond = (cond, name, i) => {
+
+    //sym
+    let sym = get(cond, 'sym', '>')
+    if (sym !== '>' &amp;&amp; sym !== '&lt;') {
+        throw new Error(`invalid ${name}[${i}].sym: must be one of '>', '&lt;'`)
+    }
+
+    //th
+    let th = get(cond, 'th', 0)
+    if (th === null) {
+        th = 0
+    }
+    if (!Number.isFinite(th)) {
+        if (!isenum(th)) {
+            throw new Error(`invalid ${name}[${i}].th: must be a finite number`)
+        }
+        th = cdbl(th)
+    }
+
+    //opr
+    let opr = get(cond, 'opr', null)
+
+    return { gt: sym === '>', th, isOr: opr === 'or' }
+}
+
+
+export { parseMode, chkMode, parseCond }
+export default parseCond
+</code></pre>
+        </article>
+    </section>
+
+
+
+
+    
+    
+</div>
+
+<br class="clear">
+
+<footer>
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Thu Dec 24 2026 05:23:46 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+</footer>
+
+<script>prettyPrint();</script>
+<script src="scripts/polyfill.js"></script>
+<script src="scripts/linenumber.js"></script>
+
+
+
+</body>
+</html>

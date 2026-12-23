@@ -11,14 +11,14 @@ import { mulberry32, buildTimes } from './unit-setup.mjs'
 
 //規格來源: src/buildStrategyFastSession.mjs 之JSDoc「評估期之加速(輸出與逐棒判斷逐位相同)」與規則帳本 R-FAST-02
 //  S1 同一session先後評估不同條件組(遮罩與名義函數跨次重用), 每次之摘要與訂單須與「全新session之首次評估」逐位相同(快取不得串味), 亦與官方全鏈(runStrategy)對應欄位嚴格相等
-//  S2 遮罩路徑(conds全為'and'且th皆為數值)之觸發同逐棒判斷: 嚴格比較(等於門檻不觸發)、sym為'>'比大於否則比小於、任一cond缺值整棒跳過; 首棒、末棒、32位元字界(第31、32、63、64棒)皆同
-//  S3 有'or'條件或th非數值者逐棒判斷(原式), 結果同官方
+//  S2 遮罩路徑(conds全為'and')之觸發同逐棒判斷: 嚴格比較(等於門檻不觸發)、sym為'>'比大於'<'比小於(其餘拒收, 見R-COND-01)、任一cond缺值整棒跳過; 首棒、末棒、32位元字界(第31、32、63、64棒)皆同
+//  S3 有'or'條件者逐棒判斷(原式), 結果同官方; th為數字字串者轉為Number後評估, 結果與給數字者逐位相同
 //  S4 settings.unit之數值鍵快取: 同一session內unit有無、不同值、數字字串、null交錯, 每單名義同官方; 同一組數值而unit或rule非一般物件時仍throw(不因已快取而略過檢測); 無效者每次皆throw
 //  S5 遮罩快取上限(每個session 32 MiB, 以各遮罩之資料位元組加固定開銷300位元組累計): 累計恰至上限, 其後不再配置, 所占記憶體不再增加, 且結果不變
-//  S6 讀取與轉型之次數同原式: th非數值者每次評估於有值之棒逐棒比較(不跨次快取); settings.unit之各欄(數值路徑)每次評估只讀一次並以所讀之值計算
+//  S6 讀取與轉型之次數: th為物件(含有valueOf者)於入口即拒收而不轉型(R-COND-01); settings.unit之各欄(數值路徑)每次評估只讀一次並以所讀之值計算
 //  S7 settings.unit之讀取與判型之次序、次數與throw同原式(buildBaseUnitNotional): rule之欄為數值而無效時其後之欄不讀(其後為會throw之存取子亦同訊息), unit或rule非一般物件亦同
 //  S8 conds有洞(稀疏陣列)等逐棒判斷才知結果者走原式: 洞之前之條件全缺值即走不到洞而不throw, 走到洞者throw同訊息
-//  S9 遮罩之建立與重用(以Uint32Array配置次數觀察): 每組(序列, 方向, th)首見建一次、跨次重用(th依SameValueZero); 含'or'、th非數值、非本session之序列、conds有洞者不建
+//  S9 遮罩之建立與重用(以Uint32Array配置次數觀察): 每組(序列, 方向, th)首見建一次、跨次重用(th依SameValueZero, 數字字串以轉換值計); 含'or'、conds有洞者與被拒收者不建
 //  S10 小根數(40根)時固定開銷使上限接近實際記憶體: 遮罩數恰為floor(32 MiB/(8+300)), 快取之記憶體增量與上限同量級(獨立行程量測, test/tools/maskHeapRunner.mjs)
 //  S11 累計恰等於上限之遮罩仍快取(上限為「至多32 MiB」)
 
@@ -75,7 +75,7 @@ let genOhlcSer = (rng, nBars) => {
     return { arrOhlc, serieses, keys }
 }
 
-//genCond, 隨機條件: th多取自格點(與因子值相等之棒多), sym以'>'、'<'為主並含其他寫法('>='、未給、null), opr依kind
+//genCond, 隨機條件: th多取自格點(與因子值相等之棒多), sym為'>'、'<'或未給, opr依kind
 let genCond = (rng, keys, kind) => {
     let key = keys[Math.floor(rng() * keys.length)]
     let r = rng()
@@ -83,14 +83,8 @@ let genCond = (rng, keys, kind) => {
     if (r < 0.42) {
         cond.sym = '>'
     }
-    else if (r < 0.84) {
-        cond.sym = '<'
-    }
-    else if (r < 0.9) {
-        cond.sym = '>='
-    }
     else if (r < 0.95) {
-        cond.sym = null
+        cond.sym = '<'
     }
     //否則不給sym(預設'>')
     let rt = rng()
@@ -228,9 +222,10 @@ describe('buildStrategyFastSession 評估期之加速(遮罩與名義函數之�
         }
     })
 
-    it('S1+S2+S3 同一session先後評估多組條件(全為and、含or、th非數值), 每次同全新session與官方全鏈(120個session × 10次)', async function() {
+    it('S1+S2+S3 同一session先後評估多組條件(全為and、含or、th為數字字串或null), 每次同全新session與官方全鏈, 且同給數字者(120個session × 10次)', async function() {
         this.timeout(170000)
         let nBarsList = [1, 2, 31, 32, 33, 63, 64, 65, 96, 97, 130, 161]
+        let numOf = (th) => (th === undefined || th === null ? 0 : Number(th))
         let stat = { mask: 0, orPath: 0, nonNum: 0, hit: 0, otherDir: 0, eq: 0, bit31: 0, bit0: 0, last: 0, zero: 0, word2: 0 }
         for (let s = 0; s < 120; s++) {
             let rng = mulberry32(777 + s * 104729)
@@ -243,7 +238,7 @@ describe('buildStrategyFastSession 評估期之加速(遮罩與名義函數之�
             let usedKT = new Set()
             let prev = []
             for (let e = 0; e < 10; e++) {
-                //條件組: 新組(全and / 含or / th非數值)或重用先前之組(同值之新物件)或改其一之門檻
+                //條件組: 新組(全and / 含or / th為數字字串或null)或重用先前之組(同值之新物件)或改其一之門檻
                 let r = rng()
                 let conds
                 if (prev.length > 0 && r < 0.25) {
@@ -262,8 +257,8 @@ describe('buildStrategyFastSession 評估期之加速(遮罩與名義函數之�
                         conds.push(genCond(rng, cs.keys, kind))
                     }
                     if (r >= 0.92) {
-                        //th非數值(數字字串、null、布林、valueOf物件), 走逐棒判斷
-                        let alt = ['0.5', null, true, false, { valueOf: () => 0.25 }, '-0.5']
+                        //th非數值而有效(數字字串以轉換值計, null為未給)
+                        let alt = ['0.5', null, ' 0.25 ', '1', '-0', '-0.5']
                         conds[0].th = alt[Math.floor(rng() * alt.length)]
                     }
                 }
@@ -274,13 +269,16 @@ describe('buildStrategyFastSession 評估期之加速(遮罩與名義函數之�
 
                 //路徑與鑑別前提之統計(依輸入推得)
                 let oprOf = (c) => (c.opr === 'or' ? 'or' : 'and')
-                let isMask = conds.every((c) => oprOf(c) === 'and' && (c.th === undefined || typeof c.th === 'number'))
+                let isMask = conds.every((c) => oprOf(c) === 'and')
                 let isNonNum = conds.some((c) => c.th !== undefined && typeof c.th !== 'number')
+                if (isNonNum) {
+                    stat.nonNum++
+                }
                 if (isMask) {
                     stat.mask++
                     for (let c of conds) {
                         let gt = (c.sym === undefined ? '>' : c.sym) === '>'
-                        let th = c.th === undefined ? 0 : c.th
+                        let th = numOf(c.th)
                         let k = `${c.key}|${gt}|${th}`
                         if (used.has(k)) {
                             stat.hit++
@@ -295,9 +293,6 @@ describe('buildStrategyFastSession 評估期之加速(遮罩與名義函數之�
                         }
                     }
                 }
-                else if (isNonNum) {
-                    stat.nonNum++
-                }
                 else {
                     stat.orPath++
                 }
@@ -309,6 +304,9 @@ describe('buildStrategyFastSession 評估期之加速(遮罩與名義函數之�
                 let rFresh = buildStrategyFastSession({ arrOhlc: cs.arrOhlc, mode, serieses: cs.serieses }).evaluate(input, { withOrders: true })
                 assert.deepStrictEqual(rf, rFresh, `${tag} 同一session與全新session不同`)
                 assert.deepStrictEqual(smf, rFresh.summary, `${tag} 摘要(非withOrders)與全新session不同`)
+                if (isNonNum) {
+                    assert.deepStrictEqual(sess.evaluate({ ...input, conds: conds.map((c) => ({ ...c, th: numOf(c.th) })) }, { withOrders: true }), rf, `${tag} th為數字字串或null者與給數字者不同`)
+                }
                 let ro = await runOfficial(cs, conds, tp, sl, mode, settings)
                 assertSameAsOfficial(rf, ro, tag)
 
@@ -355,8 +353,7 @@ describe('buildStrategyFastSession 評估期之加速(遮罩與名義函數之�
         assert.deepStrictEqual(idx([{ key: 'b', sym: '>', th: 0.5, opr: 'and' }]), [])
         assert.deepStrictEqual(idx([{ key: 'b', sym: '<', th: 0.5, opr: 'and' }]), []) //0.5不小於0.5
         assert.deepStrictEqual(idx([{ key: 'a', sym: '<', th: 1, opr: 'and' }]).length, n - 4)
-        assert.deepStrictEqual(idx([{ key: 'a', sym: '>=', th: 0.5, opr: 'and' }]), []) //非'>'一律比小於(同runStrategy): 0.5與1皆不小於0.5
-        assert.deepStrictEqual(idx([{ key: 'a', sym: '>=', th: 0.75, opr: 'and' }]).length, n - 4) //比小於: 只有0.5之棒
+        assert.throws(() => idx([{ key: 'a', sym: '>=', th: 0.5, opr: 'and' }]), { message: `invalid conds[0].sym: must be one of '>', '<'` }) //'>='拒收, 不當作'>'或'<'(R-COND-01)
         assert.deepStrictEqual(idx([{ key: 'a', th: 0.5, opr: 'and' }]), [0, 31, 32, 69]) //未給sym為'>'
         assert.deepStrictEqual(idx([{ key: 'a', sym: '>', th: 0.5, opr: 'and' }, { key: 'b', sym: '<', th: 0.50000001, opr: 'and' }]), [0, 31, 32, 69])
         assert.deepStrictEqual(idx([{ key: 'a', sym: '>', th: 0.5, opr: 'and' }, { key: 'b', sym: '>', th: 0.5, opr: 'and' }]), [])
@@ -454,7 +451,7 @@ describe('buildStrategyFastSession 評估期之加速(遮罩與名義函數之�
         assert.strictEqual(errMsgOf(() => sess.evaluate({ conds, tp: 0.02, sl: 0.03, settings: { uIni: 10000, rFee: 0.0005, unit: um } })), 'invalid settings.unit.rule.stepSize: must be a positive number')
     })
 
-    it('S6 讀取與轉型之次數同原式: th非數值者每次評估逐棒比較(缺值棒不比較、不跨次快取); settings.unit之各欄每次評估只讀一次且用其值', function() {
+    it('S6 讀取與轉型之次數: th為有valueOf之物件於入口即拒收而不轉型; settings.unit之各欄每次評估只讀一次且用其值', function() {
         let n = 70
         let times = buildTimes(n)
         let arrOhlc = times.map((time, i) => ({ time, Open: 100 + i, High: 102 + i, Low: 99 + i, Close: 101 + i }))
@@ -465,11 +462,10 @@ describe('buildStrategyFastSession 評估期之加速(遮罩與名義函數之�
                 serA.push({ time: times[i], param: i % 2 === 0 ? 0.2 : 0.6 })
             }
         }
-        let nHave = serA.length
         let sess = buildStrategyFastSession({ arrOhlc, mode: 'long', serieses: { a: serA } })
         let st = { uIni: 10000, uTrade: 100, rFee: 0.0005 }
 
-        //th為有valueOf之物件: 原式於有值之棒逐次比較(每次比較轉型一次), 缺值棒跳過; 同一物件再評估仍逐棒比較
+        //th為有valueOf之物件: 不是有效數字(R-COND-01), 於入口拒收, 不呼叫其valueOf
         let nCall = 0
         let thObj = {
             valueOf: () => {
@@ -478,13 +474,12 @@ describe('buildStrategyFastSession 評估期之加速(遮罩與名義函數之�
             },
         }
         let condsObj = [{ key: 'a', sym: '>', th: thObj, opr: 'and' }]
-        let r1 = sess.evaluate({ conds: condsObj, tp: 0.05, sl: 0.05, settings: st }, { withOrders: true })
-        assert.strictEqual(nCall, nHave, `第1次評估之轉型次數應為有值之棒數${nHave}`)
-        sess.evaluate({ conds: condsObj, tp: 0.05, sl: 0.05, settings: st })
-        assert.strictEqual(nCall, nHave * 2, `第2次評估之轉型次數應再加${nHave}(不跨次快取)`)
+        for (let k = 0; k < 2; k++) {
+            assert.throws(() => sess.evaluate({ conds: condsObj, tp: 0.05, sl: 0.05, settings: st }), { message: 'invalid conds[0].th: must be a finite number' })
+        }
+        assert.strictEqual(nCall, 0, '拒收者不轉型')
         let rNum = sess.evaluate({ conds: [{ key: 'a', sym: '>', th: 0.4, opr: 'and' }], tp: 0.05, sl: 0.05, settings: st }, { withOrders: true })
-        assert.deepStrictEqual(r1, rNum, 'th為valueOf物件與同值之數值結果須相同')
-        assert.ok(r1.summary.numTrade > 0 && nHave < n, '鑑別前提: 須有進場且有缺值棒')
+        assert.ok(rNum.summary.numTrade > 0, '鑑別前提: 同值之數字須有進場')
 
         //settings.unit之各欄為存取子: 每次評估各欄只讀一次(首見與命中皆然), 且以所讀之值計算(units首讀為1、其後讀為3)
         let defGet = (obj, name, fn) => {
@@ -637,7 +632,7 @@ describe('buildStrategyFastSession 評估期之加速(遮罩與名義函數之�
         assert.strictEqual(ev(c3).summary.numTrade, n)
     })
 
-    it('S9 遮罩之建立與重用: 每組(序列, 方向, th)只建一次且跨次重用(0與-0同組); 含or、th非數值、非本session之序列、有洞者不建遮罩', function() {
+    it('S9 遮罩之建立與重用: 每組(序列, 方向, th)只建一次且跨次重用(0與-0同組, 數字字串以轉換值計); 含or、有洞者與被拒收者不建遮罩', function() {
         let n = 70 //遮罩為3個32位元字
         let nw = 3
         let times = buildTimes(n)
@@ -648,35 +643,45 @@ describe('buildStrategyFastSession 評估期之加速(遮罩與名義函數之�
             none: [],
         }
         let sess = buildStrategyFastSession({ arrOhlc, mode: 'long', serieses, tpsls: [{ tp: 0.05, sl: 0.05 }] })
-        let alloc = (conds) => countMaskAlloc(nw, () => sess.evaluate({ conds, tp: 0.05, sl: 0.05, settings: { uIni: 10000 } }))
+        let ev = (conds) => sess.evaluate({ conds, tp: 0.05, sl: 0.05, settings: { uIni: 10000 } })
         let a = (th, sym = '>') => ({ key: 'a', sym, th })
         let holed = new Array(2)
         holed[0] = { key: 'none', sym: '>', th: 0.5 }
+        let msgSym = `invalid conds[0].sym: must be one of '>', '<'`
+        let msgTh = 'invalid conds[0].th: must be a finite number'
+        let msgKey = 'invalid conds[0].key: must be a key of opt.serieses'
+        //steps, [說明, 條件組, 遮罩配置次數, 拒收之訊息(不拒收者不給)]
         let steps = [
             ['首見', [a(0.5)], 1],
             ['重用(同值之新物件)', [a(0.5)], 0],
             ['換方向', [a(0.5, '<')], 1],
-            ['換方向後重用', [a(0.5, '<=')], 0], //非'>'一律比小於
+            ['換方向後重用', [a(0.5, '<')], 0],
+            ['sym為<=', [a(0.5, '<=')], 0, msgSym],
             ['th為0', [a(0)], 1],
             ['th為-0(同組)', [a(-0)], 0],
-            ['th為NaN', [a(NaN)], 1],
-            ['th為NaN重用', [a(NaN)], 0],
+            ['th為NaN', [a(NaN)], 0, msgTh],
             ['換序列', [{ key: 'b', sym: '>', th: 0.5 }], 1],
             ['多條件(皆已建)', [a(0.5), { key: 'b', sym: '>', th: 0.5, opr: 'and' }], 0],
             ['多條件(其一首見)', [a(0.5), { key: 'b', sym: '>', th: 1.5 }], 1],
             ['含or', [a(0.25), { key: 'b', sym: '>', th: 0.25, opr: 'or' }], 0],
-            ['th為數字字串', [a('0.75')], 0],
-            ['th為null', [a(null)], 0],
-            ['th為布林', [a(true)], 0],
-            ['th為valueOf物件', [a({ valueOf: () => 0.75 })], 0],
-            ['th為包裝物件', [a(Object(0.75))], 0],
-            ['其一th非數值', [a(0.75), a('0.75')], 0],
-            ['原型鏈上之名toString', [{ key: 'toString', sym: '>', th: 0.75 }], 0],
-            ['原型鏈上之名constructor', [{ key: 'constructor', sym: '<', th: 0.75 }], 0],
+            ['th為數字字串(同值之數字已建)', [a(' 0.5 ')], 0],
+            ['th為數字字串(首見)', [a('0.75')], 1],
+            ['th為數字(同值之數字字串已建)', [a(0.75)], 0],
+            ['th為null(同未給, 即0)', [a(null)], 0],
+            ['th為布林', [a(true)], 0, msgTh],
+            ['th為valueOf物件', [a({ valueOf: () => 0.85 })], 0, msgTh],
+            ['th為包裝物件', [a(Object(0.85))], 0, msgTh],
+            ['原型鏈上之名toString', [{ key: 'toString', sym: '>', th: 0.75 }], 0, msgKey],
+            ['原型鏈上之名constructor', [{ key: 'constructor', sym: '<', th: 0.75 }], 0, msgKey],
             ['conds有洞', holed, 0],
         ]
-        for (let [tag, conds, exp] of steps) {
-            assert.strictEqual(alloc(conds), exp, `${tag} 之遮罩配置次數`)
+        for (let [tag, conds, exp, msg] of steps) {
+            let msgR = null
+            let nAlloc = countMaskAlloc(nw, () => {
+                msgR = errMsgOf(() => ev(conds))
+            })
+            assert.strictEqual(msgR, msg === undefined ? null : msg, `${tag} 之訊息`)
+            assert.strictEqual(nAlloc, exp, `${tag} 之遮罩配置次數`)
         }
     })
 

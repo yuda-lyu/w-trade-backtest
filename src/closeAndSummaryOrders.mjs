@@ -1,19 +1,21 @@
 import path from 'path'
-import get from 'lodash-es/get.js'
-import size from 'lodash-es/size.js'
-import ispnum from 'wsemi/src/ispnum.mjs'
+import each from 'lodash-es/each.js'
+import chkPath from 'wsemi/src/chkPath.mjs'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
+import isbol from 'wsemi/src/isbol.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import istime from 'wsemi/src/istime.mjs'
 import isarr from 'wsemi/src/isarr.mjs'
 import cint from 'wsemi/src/cint.mjs'
 import getTimeDiff from 'wsemi/src/getTimeDiff.mjs'
 import fsIsFolder from 'wsemi/src/fsIsFolder.mjs'
-import fsWriteJson from 'wsemi/src/fsWriteJson.mjs'
 import WDataTdprovide from 'w-data-tdprovide/src/WDataTdprovide.mjs'
 import calcOrders from './calcOrders.mjs'
 import calcSummary from './calcSummary.mjs'
-import genReportCore from './genReportCore.mjs'
+import { genReportHtml } from './genReportCore.mjs'
 import { parseBarTime } from './barTime.mjs'
+import { parseNumReq } from './parseSettings.mjs'
+import { writeText, toJson } from './writeOutput.mjs'
 
 
 /**
@@ -24,14 +26,19 @@ import { parseBarTime } from './barTime.mjs'
  * timeOhlcStart與timeOhlcEnd須為不帶時差之秒時間字串'YYYY-MM-DDTHH:mm:ss'(wsemi istime，日期須存在；同w-data-tdprovide讀取數據所收之寫法)，否則reject(訊息為`invalid timeOhlcStart: must be a time string 'YYYY-MM-DDTHH:mm:ss'`或timeOhlcEnd)
  * 區間檢查: 兩時刻之差以wsemi getTimeDiff計(牆鐘差，每日固定86400秒、不受時區之日光節約影響)；未給opt.intervalSec時timeOhlcStart至timeOhlcEnd之時數(截斷為整數小時)須為4之倍數；給opt.intervalSec時兩者相差之毫秒數須為opt.intervalSec×1000之整數倍(1小時、日線等任何週期；不檢查與K線資料之實際間距)，不合即reject(訊息為`invalid timeOhlcEnd: must be timeOhlcStart plus a multiple of 4 hours`或`… of opt.intervalSec seconds`)
  * opt.intervalSec與opt.timeBasis另交給calcSummary(timeBasis為'span'時dayHold、btDays及其衍生欄位改依每根時長計，見calcOrdersRatio與calcOrdersSummary；此時timeOhlcEnd須為末根K線之開盤時刻，傳入窗之結束時刻會多算一根)；未給或'open'時摘要不變，只給opt.intervalSec亦不變
- * fdOhlc或fdParam非資料夾、uIni非正數、timeOhlcStart或timeOhlcEnd非秒時間字串或區間檢查不合、opt.intervalSec給了而非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis給了而非'open'或'span'、timeBasis為'span'而未給opt.intervalSec時reject，且先於讀取數據與寫檔
+ * fdTest為寫入目標，須為有效路徑字串(wsemi chkPath，不可純空白)，無效即reject而不改用其他位置(即使三個write選項皆為false)；任一檔案寫出失敗時reject，訊息為`invalid fdTest: must allow writing files`(不含路徑，系統錯誤碼設於錯誤之code)
+ * 於Windows上，目標檔正被其他程式開啟時亦視為寫出失敗；此時結算與摘要已算完但不會回傳，先寫出之檔案保留，關閉該程式後重新執行即可
+ * ordersSubmit之訂單含無法序列化為JSON之值(BigInt、循環參考、toJSON拋錯等)時reject而不寫出任何檔案，訊息為`invalid ordersSubmit: must be serializable to JSON`；三個write選項皆為false時不序列化，不因此reject
+ * opt.writeOrders、opt.writeSummary、opt.writeReport非布林者用預設true
+ * uIni收數字或數字字串並轉為Number(其後只用轉換值)
+ * fdOhlc或fdParam非資料夾、uIni非正數(含Infinity)、keyOhlc非有效字串、ordersSubmit非陣列、fdTest無效、timeOhlcStart或timeOhlcEnd非秒時間字串或區間檢查不合、opt.intervalSec給了而非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis給了而非'open'或'span'、timeBasis為'span'而未給opt.intervalSec時reject，且先於讀取數據與寫檔
  *
  * Unit Test: {@link https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs Github}
  * @function
  * @param {Function} ott 輸入時區時間函數，傳入時間字串回傳dayjs時間物件(可用src/ott.mjs或自行以dayjs包裝)
  * @param {String} fdOhlc 輸入儲存K線(ohlc)序列資料夾字串，各序列以`${key}.json`儲存
  * @param {String} fdParam 輸入儲存指標參數序列資料夾字串
- * @param {Number} uIni 輸入初始資金正數
+ * @param {Number|String} uIni 輸入初始資金正數或數字字串
  * @param {String} timeOhlcStart 輸入回測起始秒時間字串
  * @param {String} timeOhlcEnd 輸入回測結束秒時間字串
  * @param {String} keyOhlc 輸入K線序列key字串
@@ -83,14 +90,15 @@ import { parseBarTime } from './barTime.mjs'
 let closeAndSummaryOrders = async (ott, fdOhlc, fdParam, uIni, timeOhlcStart, timeOhlcEnd, keyOhlc, ordersSubmit, fdTest, opt = {}) => {
 
     if (!fsIsFolder(fdOhlc)) {
-        throw new Error(`fdOhlc[${fdOhlc}] is not a forder`)
+        throw new Error(`invalid fdOhlc: must be an existing folder`)
     }
     if (!fsIsFolder(fdParam)) {
-        throw new Error(`fdParam[${fdParam}] is not a forder`)
+        throw new Error(`invalid fdParam: must be an existing folder`)
     }
-    if (!ispnum(uIni)) {
-        throw new Error(`uIni[${uIni}] is not a positive number`)
-    }
+
+    //uIni, 數字字串轉為Number
+    uIni = parseNumReq(uIni, 'p', 'uIni')
+
     //timeOhlcStart, timeOhlcEnd, 不帶時差之秒時間(同w-data-tdprovide所收), 檢查之值即區間檢查與讀取數據所用之值
     if (!istime(timeOhlcStart)) {
         throw new Error(`invalid timeOhlcStart: must be a time string 'YYYY-MM-DDTHH:mm:ss'`)
@@ -99,21 +107,26 @@ let closeAndSummaryOrders = async (ott, fdOhlc, fdParam, uIni, timeOhlcStart, ti
         throw new Error(`invalid timeOhlcEnd: must be a time string 'YYYY-MM-DDTHH:mm:ss'`)
     }
     if (!isestr(keyOhlc)) {
-        throw new Error(`invalid keyOhlc[${keyOhlc}]`)
+        throw new Error(`invalid keyOhlc: must be a non-empty string`)
     }
     if (!isarr(ordersSubmit)) {
-        throw new Error(`invalid ordersSubmit[${ordersSubmit}]`)
+        throw new Error(`invalid ordersSubmit: must be an array`)
     }
-    if (!isestr(fdTest)) {
-        throw new Error(`invalid fdTest[${fdTest}]`)
+
+    //fdTest, 寫入目標, 無效即拒絕(先於讀取數據)
+    let msgPath = chkPath(fdTest, 'fdTest', { nonBlank: true })
+    if (msgPath) {
+        throw new Error(msgPath)
     }
 
     //bt, 每根時長與時間口徑, 給了而無效於此throw(先於讀取數據與寫檔)
     let bt = parseBarTime(opt, 'opt')
 
-    let writeOrders = get(opt, 'writeOrders', true)
-    let writeSummary = get(opt, 'writeSummary', true)
-    let writeReport = get(opt, 'writeReport', true)
+    //writeOrders, writeSummary, writeReport
+    let rd = getOptReader('w-trade-backtest closeAndSummaryOrders', opt)
+    let writeOrders = rd('writeOrders', true, isbol, 'a boolean', 'true')
+    let writeSummary = rd('writeSummary', true, isbol, 'a boolean', 'true')
+    let writeReport = rd('writeReport', true, isbol, 'a boolean', 'true')
 
     let wdp = WDataTdprovide(fdOhlc, fdParam)
 
@@ -154,7 +167,6 @@ let closeAndSummaryOrders = async (ott, fdOhlc, fdParam, uIni, timeOhlcStart, ti
 
     //summary
     let summary = await calcSummary(ott, uIni, ordersClose, timeOhlcStart, timeOhlcEnd, bt)
-    console.log('summary', summary, size(ordersClose))
 
     //r
     let r = {
@@ -163,52 +175,22 @@ let closeAndSummaryOrders = async (ott, fdOhlc, fdParam, uIni, timeOhlcStart, ti
         summary,
     }
 
+    //files, 各輸出檔之檔名與內容, 先全部產生完成才開始寫檔: 訂單含無法序列化為JSON之值時不寫出任何檔案
+    let files = []
     if (writeOrders) {
-
-        //fnOrders
-        let fnOrders = `orders.json`
-
-        //fpOrders
-        let fpOrders = path.resolve(fdTest, fnOrders)
-
-        //fsWriteJson
-        fsWriteJson(fpOrders, r.orders, { useFormat: true })
-
+        files.push({ fn: 'orders.json', text: toJson(r.orders, 'ordersSubmit', true) })
     }
-
     if (writeSummary) {
-
-        //fnSummary
-        let fnSummary = `summary.json`
-
-        //fpSummary
-        let fpSummary = path.resolve(fdTest, fnSummary)
-
-        //stsm
-        let stsm = {
-            name: r.name,
-            summary: r.summary,
-        }
-        // console.log('stsm', stsm)
-
-        //fsWriteJson
-        fsWriteJson(fpSummary, stsm, { useFormat: true })
-
-        console.log('summary', r.summary, size(r.orders))
+        files.push({ fn: 'summary.json', text: toJson({ name: r.name, summary: r.summary }, 'ordersSubmit', true) })
     }
-
     if (writeReport) {
-
-        //fnHtml
-        let fnHtml = `report.html`
-
-        //fpHtml
-        let fpHtml = path.resolve(fdTest, fnHtml)
-
-        //genReportCore
-        genReportCore(r, fpHtml)
-
+        files.push({ fn: 'report.html', text: genReportHtml(r, { orders: 'ordersSubmit', summary: 'ordersSubmit' }) })
     }
+
+    //writeText
+    each(files, (f) => {
+        writeText(path.resolve(fdTest, f.fn), f.text, 'fdTest')
+    })
 
 }
 

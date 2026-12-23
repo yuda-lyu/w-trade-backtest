@@ -32,13 +32,15 @@ describe('calcOrdersSummarySimple', function() {
         let orders = await calcOrders(buildArrOhlc(), buildOrders(), { uIni: 1000 })
         let msg = { message: `invalid uIni: must be a positive number` }
         assert.throws(() => calcOrdersSummarySimple(ott, 1000, orders, t00, t20), msg)
-        //正數之數字字串與Infinity依wsemi ispnum為正數(同完整版), 不列入
-        for (let v of [() => 1000, '-1', 'abc', 0, -1, NaN, -Infinity, null, undefined, {}, [], true]) {
+        //R-NUM-06: 判準同settings.uIni(有效數字且大於0), Infinity不是有效數字
+        for (let v of [() => 1000, '-1', 'abc', 0, -1, NaN, Infinity, -Infinity, null, undefined, {}, [], true]) {
             assert.throws(() => calcOrdersSummarySimple(v, orders, t00, t20), msg, typeof v)
         }
-        //正向對照: wsemi ispnum所收者(正數、正數之數字字串、Infinity)不被入口檢測拒絕
-        for (let v of [1000, '1000', Infinity]) {
-            assert.strictEqual(calcOrdersSummarySimple(v, orders, t00, t20).numTrade, 4, String(v))
+        //正向對照: 正數與正數之數字字串不被入口檢測拒絕, 且數字字串之摘要與數字逐位相同
+        let ref = calcOrdersSummarySimple(1000, orders, t00, t20)
+        assert.strictEqual(ref.numTrade, 4)
+        for (let v of ['1000', ' 1000 ', '1e3']) {
+            assert.deepStrictEqual(calcOrdersSummarySimple(v, orders, t00, t20), ref, v)
         }
     })
 

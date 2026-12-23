@@ -76,20 +76,34 @@ describe('buildKLinesTpSl', function() {
         let { fdParam } = buildFdOhlc('bkts-invalid')
         let fdOhlc = path.resolve(fdTmp, 'bkts-invalid', 'none')
         let fpJson = path.resolve(fdTmp, 'bkts-invalid', 'kltpsl.json')
-        await assert.rejects(buildKLinesTpSl(fdOhlc, fdParam, fpJson, { keyOhlc: 'btc', ts: t00, te: t20 }), { message: `fdOhlc[${fdOhlc}] is not a folder` })
+        await assert.rejects(buildKLinesTpSl(fdOhlc, fdParam, fpJson, { keyOhlc: 'btc', ts: t00, te: t20 }), { message: `invalid fdOhlc: must be an existing folder` })
     })
 
     it('fdParam非資料夾時reject', async function() {
         let { fdOhlc } = buildFdOhlc('bkts-invalid2')
         let fdParam = path.resolve(fdTmp, 'bkts-invalid2', 'none')
         let fpJson = path.resolve(fdTmp, 'bkts-invalid2', 'kltpsl.json')
-        await assert.rejects(buildKLinesTpSl(fdOhlc, fdParam, fpJson, { keyOhlc: 'btc', ts: t00, te: t20 }), { message: `fdParam[${fdParam}] is not a folder` })
+        await assert.rejects(buildKLinesTpSl(fdOhlc, fdParam, fpJson, { keyOhlc: 'btc', ts: t00, te: t20 }), { message: `invalid fdParam: must be an existing folder` })
+    })
+
+    it('fpJson無效時先於讀取數據即reject: fdOhlc內之數據未被讀取', async function() {
+        //規格: 規則帳本R-OUT-01(寫入目標先於讀取數據檢查)
+        let { fdOhlc, fdParam } = buildFdOhlc('bkts-order')
+        fs.writeFileSync(path.resolve(fdOhlc, 'btc.json'), '[{', 'utf8') //內容毀損, 一讀取即失敗
+        let opt = { keyOhlc: 'btc', ts: t00, te: t20, tps: [5], modes: ['long'] }
+        for (let v of ['', undefined, 5]) {
+            await assert.rejects(buildKLinesTpSl(fdOhlc, fdParam, v, opt), { message: `invalid fpJson: must be a non-empty string` })
+        }
+        //對照: fpJson有效時確會讀取而失敗, 且不寫檔
+        let fpJson = path.resolve(fdTmp, 'bkts-order', 'kltpsl.json')
+        await assert.rejects(buildKLinesTpSl(fdOhlc, fdParam, fpJson, opt), (err) => !err.message.startsWith('invalid fpJson'))
+        assert.strictEqual(fs.existsSync(fpJson), false)
     })
 
     it('fpJson非有效字串, opt.keyOhlc非有效字串, opt.ts或opt.te非時間字串時reject', async function() {
         let { fdOhlc, fdParam } = buildFdOhlc('bkts-invalid3')
         let fpJson = path.resolve(fdTmp, 'bkts-invalid3', 'kltpsl.json')
-        await assert.rejects(buildKLinesTpSl(fdOhlc, fdParam, '', { keyOhlc: 'btc', ts: t00, te: t20 }), { message: `invalid fpJson` })
+        await assert.rejects(buildKLinesTpSl(fdOhlc, fdParam, '', { keyOhlc: 'btc', ts: t00, te: t20 }), { message: `invalid fpJson: must be a non-empty string` })
         await assert.rejects(buildKLinesTpSl(fdOhlc, fdParam, fpJson, { ts: t00, te: t20 }), { message: `invalid opt.keyOhlc` })
         await assert.rejects(buildKLinesTpSl(fdOhlc, fdParam, fpJson, { keyOhlc: 'btc', ts: 'x', te: t20 }), { message: `invalid opt.ts` })
         await assert.rejects(buildKLinesTpSl(fdOhlc, fdParam, fpJson, { keyOhlc: 'btc', ts: t00, te: 'x' }), { message: `invalid opt.te` })

@@ -1,27 +1,35 @@
 import each from 'lodash-es/each.js'
 import flatten from 'lodash-es/flatten.js'
 import get from 'lodash-es/get.js'
-import isNumber from 'lodash-es/isNumber.js'
 import map from 'lodash-es/map.js'
 import size from 'lodash-es/size.js'
 import sortBy from 'lodash-es/sortBy.js'
+import getDiagBriefErr from 'wsemi/src/getDiagBriefErr.mjs'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
+import isbol from 'wsemi/src/isbol.mjs'
+import isearr from 'wsemi/src/isearr.mjs'
+import iseobj from 'wsemi/src/iseobj.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import pmSeries from 'wsemi/src/pmSeries.mjs'
-import runStrategy from './runStrategy.mjs'
+import runStrategy, { readStrategy } from './runStrategy.mjs'
 import calcSummary from './calcSummary.mjs'
 import buildBaseUnitNotional from './buildBaseUnitNotional.mjs'
 import { parseBarTime } from './barTime.mjs'
-import parseSettingsNum from './parseSettings.mjs'
+import { parseMode, parseCond } from './parseCond.mjs'
+import parseSettingsNum, { getSettingsReqKeys, isGiven } from './parseSettings.mjs'
 
 
 /**
  * 執行多策略回測
  *
  * 逐策略呼叫runStrategy(withSummary:false)，各單附加策略sid後合併並依timeStart排序
- * 以各策略settings.uIni總和為初始資金呼叫calcSummary統計合併摘要
- * 個別策略執行失敗(如時間點無參數無法下單)時強制略過
+ * 以各策略settings.uIni總和為初始資金呼叫calcSummary統計合併摘要；策略之settings或settings.uIni未給(undefined或null)時以1000計(同runStrategy於settings整個未給時之預設)
+ * 個別策略執行失敗(如取不到序列、mode或keyOhlc或conds未給)時略過該策略，其本金與訂單皆不計入，並列於回傳之skipped，各元素為{sid,index,message}：sid為該策略之sid(原值)，index為其於strategies之索引，message為固定訊息(如`invalid strategies[索引].keyOhlc`)，其他錯誤為`can not run strategy (錯誤類別 錯誤碼)`(如`can not run strategy (Error ENOENT)`)，不含原始錯誤之文字；沒有略過者為空陣列；要原始錯誤時以runStrategy單獨執行該策略
+ * 全部策略皆執行失敗時reject，訊息為`can not run any strategy`，各策略之失敗原因設於錯誤之skipped(形狀同回傳之skipped)
  * 各策略settings給unit({rule,buffer,units}，見calcBaseUnitQuantity與runStrategy)時各單名義依基礎單位；unit給了而無效時先於任何策略之執行即reject(不被上述個別策略之略過吞掉，以免無效之下單單位使該策略被靜默略過)，訊息為`invalid strategies[索引].settings.unit…`；未給(undefined或null)時行為不變
- * 各策略settings之數值欄(uIni、uTrade、rTakeProfit、rStopLoss、rFee，判準見runStrategy)收數字或數字字串並轉為Number，與runStrategy同一檢測函數；給了而無效時先於任何策略之執行即reject(訊息為`invalid strategies[索引].settings.uIni: must be a positive number`等)，不被上述個別策略之略過吞掉；uIni為數字字串者以轉換值計入本金(不再因非數字而被靜默略過)；未給(undefined或null)者行為不變
+ * 各策略settings之數值欄(uIni、uTrade、rTakeProfit、rStopLoss、rFee，判準見runStrategy)收數字或數字字串並轉為Number，與runStrategy同一檢測函數；給了而無效時先於任何策略之執行即reject(訊息為`invalid strategies[索引].settings.uIni: must be a positive number`等)，不被上述個別策略之略過吞掉；uIni為數字字串者以轉換值計入本金
+ * 計算摘要(opt.withSummary為true)時，settings內摘要所用之uTrade(給unit者除外)、rTakeProfit、rStopLoss與rFee不可未給(undefined或null)，opt.withCalcOrderProfitOrLoss為false時只有uTrade；未給時同樣先於任何策略之執行即reject，訊息同無效者(如`invalid strategies[索引].settings.rFee: must be a non-negative number`)；uIni未給者以1000計；settings整個未給(或非物件、空物件)時各欄取runStrategy之預設
+ * 各策略之mode給了而非'long'或'short'、conds各元素之sym給了而非'>'或'<'、th給了而非有效數字時，先於任何策略之執行即reject(訊息為`invalid strategies[索引].mode: must be one of 'long', 'short'`、`invalid strategies[索引].conds[索引].sym: must be one of '>', '<'`、`invalid strategies[索引].conds[索引].th: must be a finite number`)，不被上述個別策略之略過吞掉
  * 合併摘要之本金為各策略settings.uIni(轉換值)之總和(不因unit改變)，最大持倉名義(uTradeAllMax)是否超過本金不檢，由呼叫端以summary自行比較
  * 各策略settings可給intervalSec(每根K線之秒數)與timeBasis(時間口徑，見runStrategy)，合併摘要依之計算；各策略之intervalSec與timeBasis須相同(未給者視為null與'open')，給了而無效或各策略不同時先於任何策略之執行即reject，訊息為`invalid strategies[索引].settings.intervalSec…`或`invalid strategies[索引].settings.timeBasis…`(不同者為`… must be the same for all strategies`)；皆未給時行為不變
  *
@@ -31,9 +39,9 @@ import parseSettingsNum from './parseSettings.mjs'
  * @param {Array} strategies 輸入策略陣列，各元素需含sid與runStrategy之strategy欄位
  * @param {Function} funGetSeries 輸入序列查詢async函數，依key回傳時間序列陣列
  * @param {Object} [opt={}] 輸入設定物件，預設{}
- * @param {Boolean} [opt.withCalcOrderProfitOrLoss=true] 輸入是否經calcOrders結算訂單布林值，預設true
- * @param {Boolean} [opt.withSummary=true] 輸入是否計算統計摘要布林值，預設true
- * @returns {Promise} 回傳Promise，resolve為{orders,summary}物件
+ * @param {Boolean} [opt.withCalcOrderProfitOrLoss=true] 輸入是否經calcOrders結算訂單布林值，非布林者用預設，預設true
+ * @param {Boolean} [opt.withSummary=true] 輸入是否計算統計摘要布林值，非布林者用預設，預設true
+ * @returns {Promise} 回傳Promise，resolve為{orders,summary,skipped}物件，skipped為執行失敗而略過之策略陣列
  * @example
  *
  * let arrOhlc = [
@@ -82,23 +90,44 @@ import parseSettingsNum from './parseSettings.mjs'
  * // ]
  * console.log(rr.summary.uIni, rr.summary.numTrade, rr.summary.rWin)
  * // => 2000 6 40.00%
+ * console.log(rr.skipped)
+ * // => []
  *
  */
 let runStrategies = async (ott, strategies, funGetSeries, opt = {}) => {
 
+    //rd
+    let rd = getOptReader('w-trade-backtest runStrategies', opt)
+
     //withCalcOrderProfitOrLoss
-    let withCalcOrderProfitOrLoss = get(opt, 'withCalcOrderProfitOrLoss', true)
+    let withCalcOrderProfitOrLoss = rd('withCalcOrderProfitOrLoss', true, isbol, 'a boolean', 'true')
 
     //withSummary
-    let withSummary = get(opt, 'withSummary', true)
+    let withSummary = rd('withSummary', true, isbol, 'a boolean', 'true')
 
+    //check mode, conds之sym與th, 給了而無效於此throw(先於任何策略之執行); 理由同下列settings.unit: 誤打之方向或比較式若只由runStrategy拒絕, 會被逐策略之try/catch吞掉而使該策略被靜默略過
     //check settings.unit, 給了而無效於此throw(先於任何策略之執行); 下列逐策略之try/catch會略過失敗之策略, 若不先檢測則無效之unit使該策略被靜默略過
     //check settings.intervalSec, settings.timeBasis, 同上須先檢測, 且各策略須相同(合併摘要只能有一種口徑), bt0為合併摘要所用者
     //check settings之數值欄(uIni, uTrade, rTakeProfit, rStopLoss, rFee), 同上須先檢測(與runStrategy同一檢測函數, 各入口一致), kpUIni儲存各策略uIni之轉換值(數字字串轉為Number), 下列累加本金只用轉換值
+    //reqKeys, 計算摘要所用而無預設值之數值欄, 未給即拒絕(同runStrategy); uIni除外, 未給時以1000計; settings整個未給(含非物件與空物件)者由runStrategy取預設故不檢
+    let reqKeys = getSettingsReqKeys(withCalcOrderProfitOrLoss, withSummary).filter((v) => v !== 'uIni')
     let bt0 = null
     let kpUIni = {}
     each(strategies, (strategy, k) => {
+        let mode = get(strategy, 'mode', null)
+        if (isGiven(mode)) {
+            parseMode(mode, `strategies[${k}].mode`)
+        }
+        let conds = get(strategy, 'conds', null)
+        if (isearr(conds)) {
+            each(conds, (cond, i) => {
+                parseCond(cond, `strategies[${k}].conds`, i)
+            })
+        }
         let st = get(strategy, 'settings', null)
+        if (!iseobj(st)) {
+            st = null //非物件或空物件視同整個未給, 與runStrategy同一判準; 否則本金讀到其uIni而訂單用預設
+        }
         let name = `strategies[${k}].settings`
         let unit = get(st, 'unit', null)
         if (unit !== null) {
@@ -114,37 +143,43 @@ let runStrategies = async (ott, strategies, funGetSeries, opt = {}) => {
         else if (bt.timeBasis !== bt0.timeBasis) {
             throw new Error(`invalid ${name}.timeBasis: must be the same for all strategies`)
         }
-        kpUIni[k] = parseSettingsNum(st, name, { skipUTrade: unit !== null }).uIni
+        let uIni = parseSettingsNum(st, name, { skipUTrade: unit !== null, reqKeys: st !== null ? reqKeys : [] }).uIni
+        kpUIni[k] = isGiven(uIni) ? uIni : 1000 //未給時以1000計, 同runStrategy於settings整個未給時之預設
     })
 
-    //uIniAll, ordersAll
+    //uIniAll, ordersAll, skipped
     let uIniAll = 0
     let ordersAll = []
+    let skipped = []
     let r = null
     await pmSeries(strategies, async(strategy, k) => {
 
-        //有些策略因為時間點無參數故無法計算, 代表無法下單, 故強制略過
+        //sid
+        let sid
+
+        //有些策略因為時間點無參數故無法計算, 代表無法下單, 故略過並記入skipped
         try {
+            sid = get(strategy, 'sid')
+
+            //check mode, keyOhlc, conds, 先於執行檢測以取得固定訊息
+            let { msg } = readStrategy(strategy, `strategies[${k}]`)
+            if (msg) {
+                skipped.push({ sid, index: k, message: msg })
+                return
+            }
 
             //runStrategy
             r = await runStrategy(ott, strategy, funGetSeries, { withCalcOrderProfitOrLoss, withSummary: false })
 
-            //uIni
-            let uIni = get(kpUIni, k, '')
-            if (!isNumber(uIni)) {
-                throw new Error(`uIni[${uIni}] is not a number`)
-            }
-            // console.log('      ', 'uIni =', uIni, 'numTrade =', strategy.summary.numTrade)
-
             //累加初始金額(本金)
-            uIniAll += uIni
+            uIniAll += kpUIni[k]
 
             //add sid, push
             if (size(r.orders) >= 1) {
 
                 //各單額外儲存策略sid
                 r.orders = map(r.orders, (o) => {
-                    o.sid = strategy.sid
+                    o.sid = sid
                     return o
                 })
 
@@ -155,7 +190,8 @@ let runStrategies = async (ott, strategies, funGetSeries, opt = {}) => {
 
         }
         catch (err) {
-            // console.log(err)
+            //原始錯誤之文字可含使用端之值(如funGetSeries所拋之訊息), 只取錯誤類別與錯誤碼
+            skipped.push({ sid, index: k, message: `can not run strategy ${getDiagBriefErr(err, { format: 'text' })}` })
         }
 
     })
@@ -167,6 +203,11 @@ let runStrategies = async (ott, strategies, funGetSeries, opt = {}) => {
         ordersAll = sortBy(ordersAll, 'timeStart')
     }
     // console.log('size(ordersAll)', size(ordersAll))
+
+    //check, 全部策略皆失敗時無任何結果可合併, 附上各策略之失敗原因供呼叫端查看
+    if (size(skipped) > 0 && size(skipped) === size(strategies)) {
+        throw Object.assign(new Error('can not run any strategy'), { skipped })
+    }
 
     //timeOhlcStart, timeOhlcEnd
     let timeOhlcStart = get(r, 'summary.timeOhlcStart', '') //各策略ohlc起訖時間皆相同, 取最後r內的timeOhlcStart來使用
@@ -196,6 +237,7 @@ let runStrategies = async (ott, strategies, funGetSeries, opt = {}) => {
     let rr = {
         orders: ordersAll,
         summary,
+        skipped,
     }
 
     return rr

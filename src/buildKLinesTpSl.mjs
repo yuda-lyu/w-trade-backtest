@@ -1,11 +1,15 @@
 import path from 'path'
-import fs from 'fs'
+import chkPath from 'wsemi/src/chkPath.mjs'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
+import isarr from 'wsemi/src/isarr.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import istime from 'wsemi/src/istime.mjs'
 import fsIsFolder from 'wsemi/src/fsIsFolder.mjs'
-import fsCreateFolder from 'wsemi/src/fsCreateFolder.mjs'
 import WDataTdprovide from 'w-data-tdprovide/src/WDataTdprovide.mjs'
 import genKLinesTpSl from './genKLinesTpSl.mjs'
+import { parseMode } from './parseCond.mjs'
+import { parseNumReq } from './parseSettings.mjs'
+import { writeText } from './writeOutput.mjs'
 
 
 /**
@@ -15,7 +19,8 @@ import genKLinesTpSl from './genKLinesTpSl.mjs'
  * 各組合以`${mode}_${tpsl}`為key存入各根K線，win為1(止盈先觸)、0(止損先觸)或-1(至區間末仍未結)
  * timeEnd於建置時由hold位移換算為絕對時間，故下游查表即得而不需位置索引，未結者為null
  * 僅存win、timeEnd與各根close，盈虧由下游loadKLinesTpSl之ordersFromBars以close與手續費重算
- * fdOhlc或fdParam非資料夾、fpJson或opt.keyOhlc非有效字串、opt.ts或opt.te非時間字串時throw
+ * opt.tps各元素須為正數，收數字或數字字串並轉為Number(meta.tps與組合之key皆用轉換值)；opt.modes各元素須為'long'或'short'；兩者未給(undefined或null)用預設，給了而不是陣列或任一元素無效時reject(訊息如`invalid opt.modes[0]: must be one of 'long', 'short'`)
+ * fdOhlc或fdParam非資料夾、fpJson非有效檔案路徑(wsemi chkPath)、opt.keyOhlc非有效字串、opt.ts或opt.te非時間字串、opt.tps或opt.modes無效時reject，且先於讀取數據與寫檔；fpJson寫出失敗時reject，訊息為`invalid fpJson: must allow writing files`
  *
  * Unit Test: {@link https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs Github}
  * @function
@@ -26,7 +31,7 @@ import genKLinesTpSl from './genKLinesTpSl.mjs'
  * @param {String} opt.keyOhlc 輸入K線序列key字串
  * @param {String} opt.ts 輸入起始秒時間字串
  * @param {String} opt.te 輸入結束秒時間字串
- * @param {Array} [opt.tps=[4,5,6,7,8,9,10]] 輸入止盈止損百分比數值陣列，如5代表止盈與止損皆5%，預設[4,5,6,7,8,9,10]
+ * @param {Array} [opt.tps=[4,5,6,7,8,9,10]] 輸入止盈止損百分比正數陣列，如5代表止盈與止損皆5%，預設[4,5,6,7,8,9,10]
  * @param {Array} [opt.modes=['long','short']] 輸入交易方向字串陣列，預設['long','short']
  * @returns {Promise} 回傳Promise，resolve為{meta,bars}物件，meta內含keyOhlc、ts、te、tps、modes與nBars(K線根數)，bars以進場時間為key，各值內含close與各`${mode}_${tpsl}`之{win,timeEnd}，並同步寫出至fpJson
  * @example
@@ -74,26 +79,25 @@ let buildKLinesTpSl = async (fdOhlc, fdParam, fpJson, opt = {}) => {
 
     //check
     if (!fsIsFolder(fdOhlc)) {
-        throw new Error(`fdOhlc[${fdOhlc}] is not a folder`)
+        throw new Error(`invalid fdOhlc: must be an existing folder`)
     }
     if (!fsIsFolder(fdParam)) {
-        throw new Error(`fdParam[${fdParam}] is not a folder`)
-    }
-    if (!isestr(fpJson)) {
-        throw new Error(`invalid fpJson`)
+        throw new Error(`invalid fdParam: must be an existing folder`)
     }
 
-    let provideData = WDataTdprovide(fdOhlc, fdParam) //數據資料夾由呼叫端顯式指定
+    //fpJson, 寫入目標, 無效即拒絕(先於讀取數據)
+    let msgPath = chkPath(fpJson, 'fpJson', { nonBlank: true, file: true })
+    if (msgPath) {
+        throw new Error(msgPath)
+    }
 
-    let {
-        keyOhlc,
-        ts,
-        te,
-        tps = [4, 5, 6, 7, 8, 9, 10],
-        modes = ['long', 'short'],
-    } = opt
+    //rd
+    let rd = getOptReader('w-trade-backtest buildKLinesTpSl', opt)
 
-    //check
+    //keyOhlc, ts, te
+    let keyOhlc = rd.read('keyOhlc')
+    let ts = rd.read('ts')
+    let te = rd.read('te')
     if (!isestr(keyOhlc)) {
         throw new Error(`invalid opt.keyOhlc`)
     }
@@ -103,6 +107,18 @@ let buildKLinesTpSl = async (fdOhlc, fdParam, fpJson, opt = {}) => {
     if (!istime(te)) {
         throw new Error(`invalid opt.te`)
     }
+
+    //tps, modes, 逐元素檢測(方向誤打時若當作'short'建表, 會以錯誤之key存入反向之結果), 數字字串轉為Number
+    let tps = Array.from(
+        rd.strict('tps', [4, 5, 6, 7, 8, 9, 10], isarr, 'an array of positive numbers'),
+        (v, i) => parseNumReq(v, 'p', `opt.tps[${i}]`)
+    )
+    let modes = Array.from(
+        rd.strict('modes', ['long', 'short'], isarr, `an array of 'long', 'short'`),
+        (v, i) => parseMode(v, `opt.modes[${i}]`)
+    )
+
+    let provideData = WDataTdprovide(fdOhlc, fdParam) //數據資料夾由呼叫端顯式指定
 
     //OHLC(訓練區間)
     let arrOhlc = await provideData.getTimeSeriesByTimeRange(keyOhlc, ts, te)
@@ -131,13 +147,8 @@ let buildKLinesTpSl = async (fdOhlc, fdParam, fpJson, opt = {}) => {
     //out
     let out = { meta: { keyOhlc, ts, te, tps, modes, nBars: n }, bars }
 
-    //寫檔
-    let jp = path.resolve(fpJson)
-    let fd = path.dirname(jp)
-    if (!fsIsFolder(fd)) {
-        fsCreateFolder(fd)
-    }
-    fs.writeFileSync(jp, JSON.stringify(out))
+    //writeText, 上層資料夾不存在時自動建立, 失敗即throw
+    writeText(path.resolve(fpJson), JSON.stringify(out), 'fpJson')
 
     return out
 }

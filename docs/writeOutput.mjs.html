@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    
+    <meta charset="utf-8">
+    <title>writeOutput.mjs - Documentation</title>
+    
+    
+    <script src="scripts/prettify/prettify.js"></script>
+    <script src="scripts/prettify/lang-css.js"></script>
+    <!--[if lt IE 9]>
+      <script src="//html5shiv.googlecode.com/svn/trunk/html5.js"></script>
+    <![endif]-->
+    <link type="text/css" rel="stylesheet" href="styles/prettify.css">
+    <link type="text/css" rel="stylesheet" href="styles/jsdoc.css">
+    <script src="scripts/nav.js" defer></script>
+    
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body>
+
+<input type="checkbox" id="nav-trigger" class="nav-trigger" />
+<label for="nav-trigger" class="navicon-button x">
+  <div class="navicon"></div>
+</label>
+
+<label for="nav-trigger" class="overlay"></label>
+
+<nav >
+    
+    
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#buildBaseUnitNotional">buildBaseUnitNotional</a></li><li><a href="global.html#buildKLinesTpSl">buildKLinesTpSl</a></li><li><a href="global.html#buildOtt">buildOtt</a></li><li><a href="global.html#buildStrategyFastSession">buildStrategyFastSession</a></li><li><a href="global.html#calcBaseUnitQuantity">calcBaseUnitQuantity</a></li><li><a href="global.html#calcBtDays">calcBtDays</a></li><li><a href="global.html#calcDayHoldOpen">calcDayHoldOpen</a></li><li><a href="global.html#calcDayHoldSpan">calcDayHoldSpan</a></li><li><a href="global.html#calcOrders">calcOrders</a></li><li><a href="global.html#calcOrdersRatio">calcOrdersRatio</a></li><li><a href="global.html#calcOrdersSummary">calcOrdersSummary</a></li><li><a href="global.html#calcOrdersSummarySimple">calcOrdersSummarySimple</a></li><li><a href="global.html#calcSummary">calcSummary</a></li><li><a href="global.html#closeAndSummaryOrders">closeAndSummaryOrders</a></li><li><a href="global.html#genKLinesTpSl">genKLinesTpSl</a></li><li><a href="global.html#genReport">genReport</a></li><li><a href="global.html#genReportCore">genReportCore</a></li><li><a href="global.html#genReportHtml">genReportHtml</a></li><li><a href="global.html#getSettingsReqKeys">getSettingsReqKeys</a></li><li><a href="global.html#loadKLinesTpSl">loadKLinesTpSl</a></li><li><a href="global.html#ott">ott</a></li><li><a href="global.html#parseBarTime">parseBarTime</a></li><li><a href="global.html#parseCond">parseCond</a></li><li><a href="global.html#parseMode">parseMode</a></li><li><a href="global.html#parseNum">parseNum</a></li><li><a href="global.html#parseNumReq">parseNumReq</a></li><li><a href="global.html#parseSettingsNum">parseSettingsNum</a></li><li><a href="global.html#readNumOpt">readNumOpt</a></li><li><a href="global.html#readStrategy">readStrategy</a></li><li><a href="global.html#runStrategies">runStrategies</a></li><li><a href="global.html#runStrategiesAndBacktest">runStrategiesAndBacktest</a></li><li><a href="global.html#runStrategy">runStrategy</a></li><li><a href="global.html#settleOrderPnl">settleOrderPnl</a></li><li><a href="global.html#toJson">toJson</a></li><li><a href="global.html#writeText">writeText</a></li></ul>
+    
+</nav>
+
+<div id="main">
+    
+    <h1 class="page-title">writeOutput.mjs</h1>
+    
+
+    
+
+
+
+    
+    <section>
+        <article>
+            <pre class="prettyprint source linenums"><code>import chkFsResult from 'wsemi/src/chkFsResult.mjs'
+import fsWriteTextAtomic from 'wsemi/src/fsWriteTextAtomic.mjs'
+import o2j from 'wsemi/src/o2j.mjs'
+
+
+/**
+ * 寫出文字檔, 失敗即throw(內部用, 不入聚合入口與文件)
+ *
+ * 以wsemi fsWriteTextAtomic寫檔(先寫入同資料夾之暫存檔再改名，故失敗時不留寫到一半之檔案；上層資料夾不存在時自動建立)，回傳之結果經chkFsResult檢查
+ * 失敗時throw，訊息為`invalid ${name}: must allow writing files`，不含路徑，系統錯誤碼設於錯誤之code
+ *
+ * @function
+ * @param {String} fp 輸入檔案路徑字串
+ * @param {String} text 輸入文字字串
+ * @param {String} name 輸入錯誤訊息所用之名稱字串，為決定寫入位置之參數名
+ * @returns {undefined} 無回傳
+ * @example
+ *
+ * writeText('./result/a.txt', 'abc', 'fdTest')
+ *
+ */
+let writeText = (fp, text, name) => {
+    chkFsResult(fsWriteTextAtomic(fp, text), `invalid ${name}: must allow writing files`)
+}
+
+
+/**
+ * 序列化為JSON文字, 失敗即throw(內部用, 不入聚合入口與文件)
+ *
+ * 以wsemi o2j序列化；無法序列化(含BigInt、循環參考、toJSON拋錯等)時throw，訊息為`invalid ${name}: must be serializable to JSON`，不含輸入值與原生錯誤之文字(原生訊息帶屬性名，toJSON所拋之文字可為任意內容)
+ * 輸出多檔之函數須先以本函數取得全部內容再開始寫檔，使無法序列化時不寫出任何檔案
+ *
+ * @function
+ * @param {*} v 輸入值，不可為undefined
+ * @param {String} name 輸入錯誤訊息所用之名稱字串，為該值之來源參數名或欄位名
+ * @param {Boolean} [bFormat=false] 輸入是否縮排2格布林值，預設false
+ * @returns {String} 回傳JSON文字
+ * @example
+ *
+ * console.log(toJson({ a: 1 }, 'ordersSubmit'))
+ * // => {"a":1}
+ *
+ */
+let toJson = (v, name, bFormat = false) => {
+    let r = o2j(v, bFormat, { returnWithStateAndMsg: true })
+    if (r.state === 'error') {
+        throw new Error(`invalid ${name}: must be serializable to JSON`)
+    }
+    return r.msg
+}
+
+
+export { writeText, toJson }
+export default writeText
+</code></pre>
+        </article>
+    </section>
+
+
+
+
+    
+    
+</div>
+
+<br class="clear">
+
+<footer>
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Thu Dec 24 2026 05:23:46 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+</footer>
+
+<script>prettyPrint();</script>
+<script src="scripts/polyfill.js"></script>
+<script src="scripts/linenumber.js"></script>
+
+
+
+</body>
+</html>

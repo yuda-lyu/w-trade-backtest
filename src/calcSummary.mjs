@@ -2,10 +2,10 @@ import map from 'lodash-es/map.js'
 import sortBy from 'lodash-es/sortBy.js'
 import dig from 'wsemi/src/dig.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
-import ispnum from 'wsemi/src/ispnum.mjs'
 import calcOrdersRatio from './calcOrdersRatio.mjs'
 import calcOrdersSummary from './calcOrdersSummary.mjs'
 import { parseBarTime } from './barTime.mjs'
+import { parseNumReq } from './parseSettings.mjs'
 
 
 /**
@@ -14,12 +14,13 @@ import { parseBarTime } from './barTime.mjs'
  * 依timeStart排序後重算各已平倉單之uEquity、uCumuProfitOrLoss與rCumuProfitOrLoss(多策略各自結算後合併重算用)
  * 再執行calcOrdersRatio與calcOrdersSummary，並附加timeTest、timeOhlcStart、timeOhlcEnd、uIni欄位
  * opt.intervalSec與opt.timeBasis原樣交給calcOrdersRatio與calcOrdersSummary(timeBasis為'span'時dayHold、btDays及其衍生欄位改依每根時長計，timeOhlcEnd須為末根K線之開盤時刻，見兩函數)
- * uIni非正數或timeOhlcStart、timeOhlcEnd非有效字串時reject；opt.intervalSec非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis非'open'或'span'、或為'span'而未給opt.intervalSec時reject，且先於改寫任何訂單
+ * uIni收數字或數字字串並轉為Number(其後只用轉換值，摘要之uIni亦為轉換值)
+ * uIni非正數(含Infinity)時reject(訊息為`invalid uIni: must be a positive number`)，timeOhlcStart、timeOhlcEnd非有效字串時reject(訊息為`invalid timeOhlcStart: must be a non-empty string`或timeOhlcEnd)；opt.intervalSec非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis非'open'或'span'、或為'span'而未給opt.intervalSec時reject，且先於改寫任何訂單
  *
  * Unit Test: {@link https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs Github}
  * @function
  * @param {Function} ott 輸入時區時間函數，傳入時間字串回傳dayjs時間物件(可用src/ott.mjs或自行以dayjs包裝)
- * @param {Number} uIni 輸入初始資金正數
+ * @param {Number|String} uIni 輸入初始資金正數或數字字串
  * @param {Array} orders 輸入已結算訂單陣列(經calcOrders)
  * @param {String} timeOhlcStart 輸入回測起始秒時間字串
  * @param {String} timeOhlcEnd 輸入回測結束秒時間字串
@@ -79,14 +80,13 @@ import { parseBarTime } from './barTime.mjs'
  */
 let calcSummary = async(ott, uIni, orders, timeOhlcStart, timeOhlcEnd, opt = {}) => {
 
-    if (!ispnum(uIni)) {
-        throw new Error(`uIni[${uIni}] is not a positive number`)
-    }
+    //uIni, 數字字串轉為Number(以原字串累加時為字串相接)
+    uIni = parseNumReq(uIni, 'p', 'uIni')
     if (!isestr(timeOhlcStart)) {
-        throw new Error(`invalid timeOhlcStart[${timeOhlcStart}]`)
+        throw new Error(`invalid timeOhlcStart: must be a non-empty string`)
     }
     if (!isestr(timeOhlcEnd)) {
-        throw new Error(`invalid timeOhlcEnd[${timeOhlcEnd}]`)
+        throw new Error(`invalid timeOhlcEnd: must be a non-empty string`)
     }
 
     //bt, 每根時長與時間口徑, 給了而無效於此throw(先於改寫任何訂單)

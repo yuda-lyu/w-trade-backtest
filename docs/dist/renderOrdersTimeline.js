@@ -34,6 +34,9 @@ let renderOrdersTimeline = (ele, orders, opt = {}) => {
         return value
     }
 
+    //esc, 時間軸套件以HTML顯示提示文字(title), 使用端提供之文字須轉義; 定義於函數內之理由同renderOrdersTable.js
+    let esc = (v) => _.escape(v)
+
     let kv = (v) => {
         if (v === 'profit') {
             return '止盈'
@@ -73,7 +76,7 @@ let renderOrdersTimeline = (ele, orders, opt = {}) => {
                 start: cv(r.timeStart),
                 end: cv(r.timeEnd),
                 type: 'range',
-                title: `${r['id']}: ${gv(r, 'timeStart', '非預期錯誤')} 至 ${gv(r, 'timeEnd', '尚未平倉')}`,
+                title: `${r['id']}: ${esc(gv(r, 'timeStart', '非預期錯誤'))} 至 ${esc(gv(r, 'timeEnd', '尚未平倉'))}`,
                 className: r.mode === 'long' ? 'bar-long' : 'bar-short',
             }))
         )

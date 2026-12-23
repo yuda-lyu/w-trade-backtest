@@ -50,4 +50,52 @@ describe('closeAndSummaryOrders', function() {
         assert.ok(fs.existsSync(path.resolve(fdTest, 'report.html')))
     })
 
+    it('fdOhlc、fdParam、keyOhlc、ordersSubmit無效時reject, 訊息固定且不含輸入值, 且不寫檔', async function() {
+        //規格: 跨套件規格V19、V20
+        let fdData = path.resolve(fdTmp, 'bad')
+        fs.mkdirSync(fdData, { recursive: true })
+        let fdTest = path.resolve(fdTmp, 'bad-result')
+        let none = path.resolve(fdTmp, 'none')
+        let run = (p) => {
+            let o = { fdOhlc: fdData, fdParam: fdData, keyOhlc: 'btc', ordersSubmit: [buildOrder('long', t00, 100, 105, 97)], ...p }
+            return closeAndSummaryOrders(ott, o.fdOhlc, o.fdParam, 1000, t00, t20, o.keyOhlc, o.ordersSubmit, fdTest)
+        }
+        await assert.rejects(run({ fdOhlc: none }), { message: 'invalid fdOhlc: must be an existing folder' })
+        await assert.rejects(run({ fdParam: none }), { message: 'invalid fdParam: must be an existing folder' })
+        for (let v of ['', 5, undefined]) {
+            await assert.rejects(run({ keyOhlc: v }), { message: 'invalid keyOhlc: must be a non-empty string' })
+        }
+        for (let v of ['SECRET', {}, null]) {
+            await assert.rejects(run({ ordersSubmit: v }), { message: 'invalid ordersSubmit: must be an array' })
+        }
+        assert.strictEqual(fs.existsSync(fdTest), false)
+    })
+
+    it('fdTest與其他參數同時無效時先報fdTest: 先於opt之檢查、區間檢查與讀取數據', async function() {
+        //規格: 規則帳本R-OUT-01(寫入目標先於讀取數據檢查)
+        let fdData = path.resolve(fdTmp, 'order')
+        fs.mkdirSync(fdData, { recursive: true })
+        fs.writeFileSync(path.resolve(fdData, 'btc.json'), JSON.stringify(buildArrOhlc()), 'utf8')
+        fs.writeFileSync(path.resolve(fdData, 'broken.json'), '[{', 'utf8')
+        let fdOk = path.resolve(fdTmp, 'order-result')
+        let run = (fdTest, p) => {
+            let o = { timeOhlcEnd: t20, keyOhlc: 'btc', opt: {}, ...p }
+            return closeAndSummaryOrders(ott, fdData, fdData, 1000, t00, o.timeOhlcEnd, o.keyOhlc, [buildOrder('long', t00, 100, 105, 97)], fdTest, o.opt)
+        }
+        let others = [
+            { opt: { intervalSec: 7 } }, //opt無效
+            { opt: { timeBasis: 'span' } }, //opt互相矛盾
+            { timeOhlcEnd: '2020-01-01T01:00:00' }, //區間不合
+            { keyOhlc: 'broken' }, //數據無法讀取
+        ]
+        for (let [i, p] of others.entries()) {
+            for (let fdTest of ['', undefined, 5]) {
+                await assert.rejects(run(fdTest, p), { message: 'invalid fdTest: must be a non-empty string' }, `others[${i}]`)
+            }
+            //對照: fdTest有效時確會因該參數reject, 且訊息不是fdTest之訊息
+            await assert.rejects(run(fdOk, p), (err) => !err.message.startsWith('invalid fdTest'), `others[${i}]`)
+        }
+        assert.strictEqual(fs.existsSync(fdOk), false)
+    })
+
 })

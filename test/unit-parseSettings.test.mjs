@@ -2,7 +2,7 @@ import assert from 'assert'
 import fs from 'fs'
 import path from 'path'
 import isenum from 'wsemi/src/isenum.mjs'
-import parseSettingsNum, { parseNum, isGiven } from '../src/parseSettings.mjs'
+import parseSettingsNum, { parseNum, getSettingsReqKeys, isGiven } from '../src/parseSettings.mjs'
 import runStrategy from '../src/runStrategy.mjs'
 import runStrategies from '../src/runStrategies.mjs'
 import runStrategiesAndBacktest from '../src/runStrategiesAndBacktest.mjs'
@@ -11,12 +11,13 @@ import ott from '../src/ott.mjs'
 import { mulberry32, genRandomCase, t00, t20, buildArrOhlc, buildArrSig, buildStrategy, buildFdTmp } from './unit-setup.mjs'
 
 
-//規格來源: 規則帳本R-NUM-01 ~ R-NUM-05(settings之數值欄收數字字串並轉型, 跨套件規格〈輸入參數之檢測機制〉K4、K7、§11「影響下單數量或金額之opt」、V19、V20)、src/parseSettings.mjs(內部用, 不入聚合入口)
+//規格來源: 規則帳本R-NUM-01 ~ R-NUM-05、R-NUM-07(settings之數值欄收數字字串並轉型, 跨套件規格〈輸入參數之檢測機制〉K4、K7、§11「影響下單數量或金額之opt」、V19、V20)、src/parseSettings.mjs(內部用, 不入聚合入口)
 //  R-NUM-01: settings數值欄uIni、uTrade、rTakeProfit、rStopLoss為正數, rFee為非負數; 給了(非undefined與null)須為有效數字(數字或數字字串), 通過即轉為Number且其後只用轉換值, 無效即throw/reject、不改用預設, 訊息`invalid <名稱>: must be a positive number`或`… a non-negative number`(不含輸入值); undefined與null為未給; 數字原樣(含-0)
 //  R-NUM-02: runStrategy、runStrategies(各策略)、快速評估三入口一致(同一檢測函數), 先於任何進場與讀取數據; settings給unit時uTrade不使用故不檢
 //  R-NUM-03: 快速評估之input.tp、input.sl與opt.tpsls之{tp,sl}同判準(正數, 數字字串轉為Number), 未給之settings取預設(null同undefined)
 //  R-NUM-04: runStrategies之uIni(合併本金)以轉換值累加; 數字字串之uIni不再使該策略被靜默略過
 //  R-NUM-05: runStrategiesAndBacktest經runStrategies預檢, 無效者於寫檔之前reject
+//  R-NUM-07: 計算摘要所用而無預設值之settings數值欄(uIni、uTrade、rTakeProfit、rStopLoss、rFee; 給unit時uTrade除外; 不結算訂單時只有uIni與uTrade)未給(undefined或null)時, runStrategy與runStrategies皆先於讀取數據拒收, 訊息同無效者; runStrategies之uIni未給以1000計; 不計算摘要者不因此失敗; settings整個未給(或非物件、空物件)時各欄取預設
 //  合成資料: 隨機漫步K線(各棒價格相異)、因子逐棒隨機(unit-setup之genRandomCase), 各欄之數值取不同量級(uIni 1000、uTrade 100、rTakeProfit 與rStopLoss不等、rFee 0.0005)
 
 
@@ -72,6 +73,13 @@ let mkFgs = (cs, counter = { n: 0 }) => {
 
 //mkSt, 策略之settings(數字)
 let mkSt = (cs, extra = {}) => ({ uIni: 1000, uTrade: 100, rTakeProfit: cs.tp, rStopLoss: cs.sl, rFee: 0.0005, ...extra })
+
+//mkMiss, settings之某欄未給之三種形狀(undefined、null、無此欄)
+let mkMiss = (st, k) => {
+    let o = { ...st }
+    delete o[k]
+    return [{ ...st, [k]: undefined }, { ...st, [k]: null }, o]
+}
 
 //mkStrategy
 let mkStrategy = (cs, settings) => ({ mode: cs.mode, keyOhlc: 'ohlc', conds: cs.conds, settings })
@@ -283,16 +291,67 @@ describe('settings數值欄之檢測與轉型', function() {
             assert.deepStrictEqual(r.orders.map((o) => o.uFee), r.orders.map(() => 0))
         })
 
-        it('未給(undefined、null)之uTrade、rTakeProfit、rStopLoss、rFee不視為無效(維持現行行為, 不因本檢測而reject)', async function() {
-            //R-NUM-01: 只有「給了」才檢測; 未給者之現行行為(以未給之值運算)不變
-            let rng = mulberry32(8400)
-            let cs = genRandomCase(rng)
-            for (let k of ['uTrade', 'rTakeProfit', 'rStopLoss', 'rFee']) {
-                for (let v of [undefined, null]) {
-                    let r = await runStrategy(ott, mkStrategy(cs, mkSt(cs, { [k]: v })), mkFgs(cs))
-                    assert.ok(Array.isArray(r.orders), `${k}=${String(v)}`)
+        it('計算摘要時, 摘要所用之數值欄未給(undefined、null、無此欄)即reject, 訊息同無效者且先於讀取數據; 不計算摘要時不因此失敗', async function() {
+            //R-NUM-07
+            let cs = genRandomCase(mulberry32(8401))
+            let ref = await runStrategy(ott, mkStrategy(cs, mkSt(cs)), mkFgs(cs), { withSummary: false })
+            assert.ok(ref.orders.length >= 5, `nOrders=${ref.orders.length}`)
+            let n = 0
+            for (let [k, desc] of FIELDS) {
+                for (let st of mkMiss(mkSt(cs), k)) {
+                    for (let opt of [undefined, {}, { withSummary: true }, { withSummary: 'x' }]) { //withSummary無效者用預設true
+                        let counter = { n: 0 }
+                        await assert.rejects(runStrategy(ott, mkStrategy(cs, st), mkFgs(cs, counter), opt), { message: `invalid settings.${k}: must be ${desc}` })
+                        assert.strictEqual(counter.n, 0, k)
+                        n++
+                    }
+                    //不計算摘要: 照常回傳訂單, 進場點同全部給定者
+                    let r = await runStrategy(ott, mkStrategy(cs, st), mkFgs(cs), { withSummary: false })
+                    assert.deepStrictEqual(r.orders.map((o) => o.timeStart), ref.orders.map((o) => o.timeStart), k)
                 }
             }
+            assert.strictEqual(n, 60)
+        })
+
+        it('計算摘要而不結算訂單時, 只有uIni與uTrade不可未給; 其餘欄未給時摘要同有給者', async function() {
+            //R-NUM-07: 各單皆未平倉, 摘要不使用止盈止損比例與手續費
+            let cs = genRandomCase(mulberry32(8451))
+            let opt = { withCalcOrderProfitOrLoss: false }
+            let r0 = await runStrategy(ott, mkStrategy(cs, mkSt(cs)), mkFgs(cs), opt)
+            assert.ok(r0.summary.uTradeAllMax >= 100)
+            for (let [k, desc] of FIELDS) {
+                for (let st of mkMiss(mkSt(cs), k)) {
+                    if (k === 'uIni' || k === 'uTrade') {
+                        await assert.rejects(runStrategy(ott, mkStrategy(cs, st), mkFgs(cs), opt), { message: `invalid settings.${k}: must be ${desc}` })
+                    }
+                    else {
+                        let r = await runStrategy(ott, mkStrategy(cs, st), mkFgs(cs), opt)
+                        assert.deepStrictEqual(omitTime(r.summary), omitTime(r0.summary), k)
+                    }
+                }
+            }
+        })
+
+        it('settings整個未給、非物件或空物件時各欄取預設, 不視為缺欄', async function() {
+            //R-NUM-07
+            let cs = genRandomCase(mulberry32(8461))
+            let r0 = await runStrategy(ott, mkStrategy(cs, { uIni: 1000, uTrade: 1, rTakeProfit: 0.05, rStopLoss: 0.03, rFee: 0.0005 }), mkFgs(cs))
+            assert.ok(r0.orders.length >= 3, `nOrders=${r0.orders.length}`)
+            for (let st of [undefined, null, {}, 5, 'x', [], [1]]) {
+                let r = await runStrategy(ott, mkStrategy(cs, st), mkFgs(cs))
+                assert.deepStrictEqual(r.orders, r0.orders, descOf(st))
+                assert.deepStrictEqual(omitTime(r.summary), omitTime(r0.summary), descOf(st))
+                let rr = await runStrategies(ott, [{ sid: 'a', ...mkStrategy(cs, st) }], mkFgs(cs))
+                assert.strictEqual(rr.summary.uEquityFinal, r0.summary.uEquityFinal, descOf(st))
+                assert.deepStrictEqual(rr.skipped, [], descOf(st))
+            }
+        })
+
+        it('getSettingsReqKeys: 依是否結算訂單與是否計算摘要列出所用之欄', function() {
+            assert.deepStrictEqual(getSettingsReqKeys(true, true), ['uIni', 'uTrade', 'rTakeProfit', 'rStopLoss', 'rFee'])
+            assert.deepStrictEqual(getSettingsReqKeys(false, true), ['uIni', 'uTrade'])
+            assert.deepStrictEqual(getSettingsReqKeys(true, false), [])
+            assert.deepStrictEqual(getSettingsReqKeys(false, false), [])
         })
 
         it('settings給unit時uTrade不使用故不檢(無效之uTrade不reject, 結果等於未給uTrade), 其餘數值欄仍檢測', async function() {
@@ -309,6 +368,8 @@ describe('settings數值欄之檢測與轉型', function() {
             }
             await assert.rejects(runStrategy(ott, mkStrategy(cs, { ...stNo, uIni: 'abc' }), mkFgs(cs)), { message: `invalid settings.uIni: must be ${POS}` })
             await assert.rejects(runStrategy(ott, mkStrategy(cs, { ...stNo, rFee: -1 }), mkFgs(cs)), { message: `invalid settings.rFee: must be ${NON}` })
+            //給unit時其餘欄仍不可未給
+            await assert.rejects(runStrategy(ott, mkStrategy(cs, { ...stNo, rFee: undefined }), mkFgs(cs)), { message: `invalid settings.rFee: must be ${NON}` })
             //unit為null(未給)時uTrade仍檢測
             await assert.rejects(runStrategy(ott, mkStrategy(cs, { ...stNo, unit: null, uTrade: 'abc' }), mkFgs(cs)), { message: `invalid settings.uTrade: must be ${POS}` })
         })
@@ -390,7 +451,7 @@ describe('settings數值欄之檢測與轉型', function() {
             assert.deepStrictEqual(sess.evaluate(mkInput(cs, { uIni: 1000, uTrade: 100, rFee: 0.0005, rTakeProfit: 'abc', rStopLoss: -1 })), f0)
         })
 
-        it('未給(undefined、null)之settings數值欄取預設(uIni 1000、uTrade 1、rFee 0.0005), null同undefined; 未給之tp、sl仍由genKLinesTpSl throw', function() {
+        it('未給(undefined、null)之settings數值欄取預設(uIni 1000、uTrade 1、rFee 0.0005), null同undefined; 未給之tp、sl亦throw', function() {
             //R-NUM-03: K3, null為未給
             let cs = genRandomCase(mulberry32(8800))
             let sess = buildStrategyFastSession({ arrOhlc: cs.arrOhlc, mode: cs.mode, serieses: cs.serieses })
@@ -402,7 +463,7 @@ describe('settings數值欄之檢測與轉型', function() {
             }
             for (let k of ['tp', 'sl']) {
                 for (let v of [undefined, null]) {
-                    assert.throws(() => sess.evaluate({ ...mkInput(cs), [k]: v }), /genKLinesTpSl: invalid tp/, `${k}=${String(v)}`)
+                    assert.throws(() => sess.evaluate({ ...mkInput(cs), [k]: v }), { message: `invalid ${k}: must be ${POS}` }, `${k}=${String(v)}`)
                 }
             }
         })
@@ -499,6 +560,46 @@ describe('settings數值欄之檢測與轉型', function() {
             assert.ok(nBad >= 90, `nBad=${nBad}`)
         })
 
+        it('計算摘要時, 任一策略之uTrade、rTakeProfit、rStopLoss、rFee未給即先於任何策略之執行reject, 訊息帶策略索引; uIni未給以1000計; 不計算摘要者不因此失敗', async function() {
+            //R-NUM-07
+            let cs = genRandomCase(mulberry32(9250))
+            let r0 = await runStrategies(ott, mkSts(cs, mkSt(cs), mkSt(cs)), mkFgs(cs))
+            assert.ok(r0.orders.length >= 5 && Number.isFinite(r0.summary.uEquityFinal))
+            let n = 0
+            for (let [k, desc] of FIELDS) {
+                for (let bad of mkMiss(mkSt(cs), k)) {
+                    for (let idx of [0, 1]) {
+                        let st = [mkSt(cs), mkSt(cs)]
+                        st[idx] = bad
+                        if (k === 'uIni') {
+                            let r = await runStrategies(ott, mkSts(cs, st[0], st[1]), mkFgs(cs))
+                            assert.deepStrictEqual(r.orders, r0.orders)
+                            assert.deepStrictEqual(omitTime(r.summary), omitTime(r0.summary))
+                            continue
+                        }
+                        let msg = { message: `invalid strategies[${idx}].settings.${k}: must be ${desc}` }
+                        let counter = { n: 0 }
+                        await assert.rejects(runStrategies(ott, mkSts(cs, st[0], st[1]), mkFgs(cs, counter)), msg)
+                        assert.strictEqual(counter.n, 0, `${k} idx=${idx}`)
+                        n++
+                        //不計算摘要: 照常回傳兩策略之訂單
+                        let r = await runStrategies(ott, mkSts(cs, st[0], st[1]), mkFgs(cs), { withSummary: false })
+                        assert.deepStrictEqual(r.orders.map((o) => `${o.sid}${o.timeStart}`), r0.orders.map((o) => `${o.sid}${o.timeStart}`))
+                        assert.deepStrictEqual(r.skipped, [])
+                        //不結算訂單: 摘要只用本金與各單名義
+                        let p = runStrategies(ott, mkSts(cs, st[0], st[1]), mkFgs(cs), { withCalcOrderProfitOrLoss: false })
+                        if (k === 'uTrade') {
+                            await assert.rejects(p, msg)
+                        }
+                        else {
+                            assert.ok((await p).summary.uTradeAllMax >= 100, k)
+                        }
+                    }
+                }
+            }
+            assert.strictEqual(n, 24)
+        })
+
         it('各策略settings給unit時uTrade不檢(同runStrategy)', async function() {
             let cs = genRandomCase(mulberry32(9300))
             let unit = { rule: { stepSize: 0.001, minQty: 0.001, minNotional: 20 } }
@@ -581,6 +682,18 @@ describe('settings數值欄之檢測與轉型', function() {
             let rd = (fd, fn) => JSON.parse(fs.readFileSync(path.resolve(fd, fn), 'utf8'))
             assert.deepStrictEqual(rd(fd1, 'orders.json'), rd(fd0, 'orders.json'))
             assert.deepStrictEqual(omitTime(rd(fd1, 'summary.json').summary), omitTime(rd(fd0, 'summary.json').summary))
+        })
+
+        it('任一策略之uTrade、rTakeProfit、rStopLoss、rFee未給時reject, 且未寫任何輸出檔(fdTest未建立)', async function() {
+            //R-NUM-07: 本函數必計算摘要
+            let { fdOhlc, fdParam } = buildFdData('rsab-miss')
+            for (let [k, desc] of FIELDS.filter((v) => v[0] !== 'uIni')) {
+                let fdTest = path.resolve(fdTmp, 'rsab-miss', `result-${k}`)
+                let sts = mkStrategies((st) => st)
+                sts[1].settings = { ...sts[1].settings, [k]: undefined }
+                await assert.rejects(runStrategiesAndBacktest(ott, fdOhlc, fdParam, sts, t00, t20, fdTest), { message: `invalid strategies[1].settings.${k}: must be ${desc}` })
+                assert.strictEqual(fs.existsSync(fdTest), false, k)
+            }
         })
 
         it('任一策略之數值欄給了而無效時reject, 且未寫任何輸出檔(fdTest未建立)', async function() {

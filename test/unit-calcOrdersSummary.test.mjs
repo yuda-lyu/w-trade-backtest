@@ -63,10 +63,15 @@ describe('calcOrdersSummary', function() {
     })
 
     it('uIni非正數時throw', function() {
-        //規格: uIni非正數(wsemi ispnum)即throw, 訊息依V19且不含輸入值
+        //規格: uIni非正數即throw, 訊息依V19且不含輸入值
         assert.throws(() => {
             calcOrdersSummary(0, [], t00, t20)
         }, { message: `invalid uIni: must be a positive number` })
+    })
+
+    it('timeOhlcStart、timeOhlcEnd非有效字串時throw, 訊息不含輸入值', function() {
+        assert.throws(() => calcOrdersSummary(1000, [], 0, t20), { message: `invalid timeOhlcStart: must be a non-empty string` })
+        assert.throws(() => calcOrdersSummary(1000, [], t00, ''), { message: `invalid timeOhlcEnd: must be a non-empty string` })
     })
 
     it('舊簽章(第一參數為ott函數)與其他非正數之第一參數皆throw, 不錯位計算', async function() {
@@ -75,13 +80,15 @@ describe('calcOrdersSummary', function() {
         orders = calcOrdersRatio(ott, orders)
         let msg = { message: `invalid uIni: must be a positive number` }
         assert.throws(() => calcOrdersSummary(ott, 1000, orders, t00, t20), msg)
-        //正數之數字字串與Infinity依wsemi ispnum為正數(既有契約), 不列入
-        for (let v of [() => 1000, '-1', 'abc', -1, NaN, -Infinity, null, undefined, {}, [], true]) {
+        //R-NUM-06: 判準同settings.uIni(有效數字且大於0), Infinity不是有效數字
+        for (let v of [() => 1000, '-1', 'abc', -1, NaN, Infinity, -Infinity, null, undefined, {}, [], true]) {
             assert.throws(() => calcOrdersSummary(v, orders, t00, t20), msg, typeof v)
         }
-        //正向對照: wsemi ispnum所收者(正數、正數之數字字串、Infinity)不被入口檢測拒絕
-        for (let v of [1000, '1000', Infinity]) {
-            assert.strictEqual(calcOrdersSummary(v, orders, t00, t20).numTrade, 4, String(v))
+        //正向對照: 正數與正數之數字字串不被入口檢測拒絕, 且數字字串之摘要與數字逐位相同
+        let ref = calcOrdersSummary(1000, orders, t00, t20)
+        assert.strictEqual(ref.numTrade, 4)
+        for (let v of ['1000', ' 1000 ', '1e3']) {
+            assert.deepStrictEqual(calcOrdersSummary(v, orders, t00, t20), ref, v)
         }
     })
 

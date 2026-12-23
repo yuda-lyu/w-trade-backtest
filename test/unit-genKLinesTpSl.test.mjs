@@ -39,8 +39,9 @@ describe('genKLinesTpSl', function() {
     })
 
     it('tp或sl非正數時throw', function() {
-        assert.throws(() => genKLinesTpSl(buildArrOhlc(), { sl: 0.05 }), { message: `genKLinesTpSl: invalid tp[undefined] / sl[0.05]` })
-        assert.throws(() => genKLinesTpSl(buildArrOhlc(), { tp: 0.05, sl: 0 }), { message: `genKLinesTpSl: invalid tp[0.05] / sl[0]` })
+        //規格: opt.tp、opt.sl未給或給了而無效時throw, 訊息固定且不含輸入值
+        assert.throws(() => genKLinesTpSl(buildArrOhlc(), { sl: 0.05 }), { message: `invalid opt.tp: must be a positive number` })
+        assert.throws(() => genKLinesTpSl(buildArrOhlc(), { tp: 0.05, sl: 0 }), { message: `invalid opt.sl: must be a positive number` })
     })
 
 })

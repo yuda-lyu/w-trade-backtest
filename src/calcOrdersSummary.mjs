@@ -8,8 +8,8 @@ import sortBy from 'lodash-es/sortBy.js'
 import dig from 'wsemi/src/dig.mjs'
 import haskey from 'wsemi/src/haskey.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
-import ispnum from 'wsemi/src/ispnum.mjs'
 import { parseBarTime, calcBtDays } from './barTime.mjs'
+import { parseNumReq } from './parseSettings.mjs'
 
 
 /**
@@ -19,11 +19,11 @@ import { parseBarTime, calcBtDays } from './barTime.mjs'
  * 訂單需先經calcOrders結算(含uEquity)與calcOrdersRatio計算(含dayHold與rProfitOrLossDay，夏普值計算所需)
  * btDays為timeOhlcStart至timeOhlcEnd(首根與末根K線之開盤時刻)之日差(截斷為整數；以wsemi getTimeDiff計兩標籤之差，不帶時差者為牆鐘差、不受時區之日光節約影響，皆帶時差者為時刻差；timeOhlcStart或timeOhlcEnd非有效字串即throw，為有效字串而非日、秒、毫秒時間(含不存在之日期)或一帶一不帶時差者btDays為NaN)，btYears為btDays/365，年化與等效年化以btYears換算；夏普值為dayHold加權之日盈虧比例平均除以加權標準差再乘sqrt(252)
  * opt.timeBasis為'span'(須同時給opt.intervalSec)時btDays計至末根收盤(timeOhlcEnd加opt.intervalSec秒)，btYears、年化、等效年化隨之改變；未給或'open'時不變，只給opt.intervalSec亦不變；夏普值之年化因子不隨之改變；'span'時timeOhlcEnd須為末根K線之開盤時刻(傳入窗之結束時刻會多算一根)；不檢查opt.intervalSec與K線之實際間距(不符時btDays失真)
- * uIni非正數(wsemi ispnum)時throw(訊息為`invalid uIni: must be a positive number`；1.1.70以前之簽章為calcOrdersSummary(ott, uIni, …)，舊呼叫之第一參數為函數亦以此訊息throw，不靜默錯位)；timeOhlcStart、timeOhlcEnd非有效字串時throw；opt.intervalSec非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis非'open'或'span'、或為'span'而未給opt.intervalSec時throw
+ * uIni收數字或數字字串並轉為Number(其後只用轉換值)，非正數(含Infinity)時throw(訊息為`invalid uIni: must be a positive number`；1.1.70以前之簽章為calcOrdersSummary(ott, uIni, …)，舊呼叫之第一參數為函數亦以此訊息throw，不靜默錯位)；timeOhlcStart、timeOhlcEnd非有效字串時throw(訊息為`invalid timeOhlcStart: must be a non-empty string`或timeOhlcEnd)；opt.intervalSec非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis非'open'或'span'、或為'span'而未給opt.intervalSec時throw
  *
  * Unit Test: {@link https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs Github}
  * @function
- * @param {Number} uIni 輸入初始資金正數
+ * @param {Number|String} uIni 輸入初始資金正數或數字字串
  * @param {Array} ordersAll 輸入已結算訂單陣列
  * @param {String} timeOhlcStart 輸入回測起始秒時間字串
  * @param {String} timeOhlcEnd 輸入回測結束秒時間字串
@@ -80,15 +80,13 @@ import { parseBarTime, calcBtDays } from './barTime.mjs'
  */
 let calcOrdersSummary = (uIni, ordersAll, timeOhlcStart, timeOhlcEnd, opt = {}) => {
 
-    //uIni, 舊簽章之第一參數ott(函數)亦於此拒絕
-    if (!ispnum(uIni)) {
-        throw new Error(`invalid uIni: must be a positive number`)
-    }
+    //uIni, 數字字串轉為Number; 舊簽章之第一參數ott(函數)亦於此拒絕
+    uIni = parseNumReq(uIni, 'p', 'uIni')
     if (!isestr(timeOhlcStart)) {
-        throw new Error(`invalid timeOhlcStart[${timeOhlcStart}]`)
+        throw new Error(`invalid timeOhlcStart: must be a non-empty string`)
     }
     if (!isestr(timeOhlcEnd)) {
-        throw new Error(`invalid timeOhlcEnd[${timeOhlcEnd}]`)
+        throw new Error(`invalid timeOhlcEnd: must be a non-empty string`)
     }
 
     //bt, 每根時長與時間口徑, 給了而無效於此throw

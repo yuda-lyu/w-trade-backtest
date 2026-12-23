@@ -5,9 +5,12 @@ import { mulberry32, buildTimes } from '../unit-setup.mjs'
 
 
 //隨機對拍工具(規則帳本R-FAST-02): 基準版src與待測src之buildStrategyFastSession, 以同一組輸入各建一個session並依序評估,
-//  比回傳之序列化(區分-0、NaN、undefined與鍵之順序)或throw之型別與訊息, 另比有狀態之th.valueOf之呼叫次數、
+//  比回傳之序列化(區分-0、NaN、undefined與鍵之順序)或throw之型別與訊息, 另比有狀態之th.valueOf之呼叫次數(th為物件者於入口拒收, 兩邊皆應為0次)、
 //  settings.unit之存取子與Proxy之存取序列(只比各欄皆為數值之unit; 非數值之unit屬帳本之已知差異, 只比結果)
-//  用法: node test/tools/fuzzFastSession.mjs <基準版src資料夾> [<待測src資料夾, 預設./src>] [--sessions=5000] [--seed=1] [--cap=<位元組>] [--selftest]
+//  用法: node test/tools/fuzzFastSession.mjs <基準版src資料夾> [<待測src資料夾, 預設./src>] [--sessions=5000] [--seed=1] [--cap=<位元組>] [--valid] [--selftest]
+//  --valid: conds、tp、sl只產生有效者(sym為'>'、'<'或未給, th為有限數字、數字字串或未給, key為serieses之鍵), unit不產生帶Symbol.toStringTag者; 基準版為1.1.88(含)以前者須給此選項:
+//    其後對無效之sym、th、key改為以固定訊息拒收(規則帳本R-COND-01、R-COND-02), 對無效輸入之結果與訊息必不同;
+//    又其後判定一般物件只看原型而不讀Symbol.toStringTag(規則帳本R-BU-01), 故存取序列只比各欄之讀取, 不比判型之讀取
 //  --cap: 複製待測src至test/_tmp下並將MASK_CACHE_MAX_BYTES改為指定值再比對(使遮罩上限之退回路徑大量執行), 結束時刪除複本;
 //    每個遮罩累計「資料位元組 + 300位元組固定開銷」, 故值小於約300時不快取任何遮罩, 要走到「部分快取」須給數百至數萬
 //  --selftest: 於待測版之結果植入各種差異, 每一種皆須被判為不同(工具之鑑別力自驗)
@@ -25,8 +28,9 @@ let nSessions = Number(optOf('sessions', '5000'))
 let seed0 = Number(optOf('seed', '1'))
 let cap = optOf('cap', null)
 let selftest = args.includes('--selftest')
+let onlyValid = args.includes('--valid')
 if (!pos[0] || !fs.existsSync(path.join(dirBase, 'buildStrategyFastSession.mjs'))) {
-    console.log('用法: node test/tools/fuzzFastSession.mjs <基準版src資料夾> [<待測src資料夾>] [--sessions=N] [--seed=S] [--cap=bytes] [--selftest]')
+    console.log('用法: node test/tools/fuzzFastSession.mjs <基準版src資料夾> [<待測src資料夾>] [--sessions=N] [--seed=S] [--cap=bytes] [--valid] [--selftest]')
     process.exit(2)
 }
 
@@ -149,21 +153,21 @@ let genTh = (rng) => {
         return { t: 'v', v: rng() * 2 - 1 }
     }
     if (r < 0.7) {
-        return { t: 'v', v: pick(rng, [NaN, Infinity, -Infinity, 1e300, -1e300]) }
+        return { t: 'v', v: pick(rng, [1e300, -1e300]) }
     }
     if (r < 0.8) {
         return { t: 'none' }
     }
-    if (r < 0.9) {
-        return { t: 'v', v: pick(rng, ['0.5', '-0', '0', '1', 'abc', '', null, true, false, undefined, 0n, 1n, -1n]) }
+    if (r < 0.96 || onlyValid) {
+        return { t: 'v', v: pick(rng, ['0.5', '-0.5', '-0', '0', '1', ' 0.25 ', '2.5e-1', null, undefined]) }
     }
-    if (r < 0.94) {
+    if (r < 0.98) {
+        return { t: 'v', v: pick(rng, [NaN, Infinity, -Infinity, 'abc', '', true, false, 0n, 1n]) }
+    }
+    if (r < 0.99) {
         return { t: 'valueOf', seq: [0.25, 0.75, -0.5] }
     }
-    if (r < 0.97) {
-        return { t: 'valueOf', seq: [pick(rng, GRID)] }
-    }
-    if (r < 0.975) {
+    if (r < 0.995) {
         return { t: 'symbol' }
     }
     return { t: 'num-obj', v: pick(rng, GRID) }
@@ -172,16 +176,16 @@ let genTh = (rng) => {
 let genCond = (rng, keys, kind) => {
     let c = {}
     let rk = rng()
-    if (rk < 0.95) {
+    if (rk < 0.97 || onlyValid) {
         c.key = pick(rng, keys.filter((k) => k !== 'none' || chance(rng, 0.3)))
     }
-    else if (rk < 0.98) {
+    else if (rk < 0.985) {
         c.key = pick(rng, ['toString', 'constructor', '__proto__', 'hasOwnProperty', '0', 'length', 3])
     }
-    else if (rk < 0.99) {
+    else if (rk < 0.995) {
         c.key = 'missing'
     }
-    c.sym = pick(rng, ['>', '>', '>', '<', '<', '<', '>=', '<=', '', null, undefined])
+    c.sym = onlyValid || chance(rng, 0.98) ? pick(rng, ['>', '>', '>', '<', '<', '<', undefined]) : pick(rng, ['>=', '<=', '', null, '=', 1])
     c.th = genTh(rng)
     c.opr = kind === 'or' ? pick(rng, ['or', 'and', 'or', undefined]) : pick(rng, ['and', 'and', 'and', undefined, null, 'xor', 'AND', 'OR'])
     return c
@@ -279,10 +283,10 @@ let genUnitSpec = (rng) => {
         }
     }
     if (chance(rng, 0.04)) {
-        kindRule = pick(rng, ['class', 'proto-obj', 'null', 'array', 'tag', 'nullproto'])
+        kindRule = pick(rng, ['class', 'proto-obj', 'null', 'array', 'nullproto', ...(onlyValid ? [] : ['tag'])])
     }
     else if (chance(rng, 0.04)) {
-        kindUnit = pick(rng, ['class', 'proto-obj', 'tag', 'nullproto'])
+        kindUnit = pick(rng, ['class', 'proto-obj', 'nullproto', ...(onlyValid ? [] : ['tag'])])
     }
     //存取子與Proxy
     let accessor = null
@@ -401,8 +405,8 @@ let genInputSpec = (rng, data, prev) => {
     else {
         s.conds = genCondsSpec(rng, data.keys)
         s.unit = genUnitSpec(rng)
-        s.tp = chance(rng, 0.97) ? pick(rng, [0.01, 0.02, 0.05, 0.1]) : pick(rng, ['0.03', 0, -1, 'abc', undefined, null])
-        s.sl = chance(rng, 0.97) ? pick(rng, [0.01, 0.03, 0.08]) : pick(rng, ['0.02', 0, -0.1, undefined, null])
+        s.tp = chance(rng, 0.97) ? pick(rng, [0.01, 0.02, 0.05, 0.1]) : pick(rng, onlyValid ? ['0.03', ' 0.05 '] : ['0.03', 0, -1, 'abc', undefined, null])
+        s.sl = chance(rng, 0.97) ? pick(rng, [0.01, 0.03, 0.08]) : pick(rng, onlyValid ? ['0.02', '3e-2'] : ['0.02', 0, -0.1, undefined, null])
         s.st = {}
         if (chance(rng, 0.6)) {
             s.st.uIni = chance(rng, 0.98) ? pick(rng, [1000, 10000, '1000']) : pick(rng, [0, -5, 'x', null])
@@ -517,7 +521,7 @@ let mutate = (rng, a, b, s) => {
     }
     if (r < 0.25 && Array.isArray(a.input.conds) && a.input.conds.length > 0) {
         let i = Math.floor(rng() * a.input.conds.length)
-        let v = pick(rng, [...GRID, 0.1, NaN, '0.5'])
+        let v = pick(rng, [...GRID, 0.1, '0.5', ...(onlyValid ? [] : [NaN])])
         apply((x) => {
             if (x.input.conds[i]) {
                 x.input.conds[i].th = v
@@ -575,6 +579,10 @@ let PLANTS = {
 let SER_PAIRS = [[NaN, undefined], [NaN, null], [undefined, null], [-0, 0], [1n, 1], ['1', 1], ['NaN', NaN], [{ a: undefined }, {}], [new Array(1), [undefined]], [{ a: 1, b: 2 }, { b: 2, a: 1 }]]
 
 
+//joinLog, 存取紀錄轉為文字(--valid時去除判型之讀取: 原型與Symbol.toStringTag)
+let joinLog = (log) => (onlyValid ? log.filter((v) => !v.endsWith('.proto') && !v.endsWith('Symbol(Symbol.toStringTag)')) : log).join('|')
+
+
 let stats = {}
 let bump = (k) => {
     stats[k] = (stats[k] || 0) + 1
@@ -616,8 +624,8 @@ let run = (nS, plant) => {
             //植入
             let ca = mh.thCounts.join()
             let cb = mn.thCounts.join()
-            let la = sh.log.join('|')
-            let lb = sn.log.join('|')
+            let la = joinLog(sh.log)
+            let lb = joinLog(sn.log)
             if (plant !== null) {
                 if (plant === 'valueOfCount') {
                     cb = mn.thCounts.length > 0 ? `${cb},x` : cb
@@ -653,8 +661,8 @@ let run = (nS, plant) => {
                 else if (/boom/.test(a)) {
                     bump('throw:boom')
                 }
-                else if (/cond\.key/.test(a)) {
-                    bump('throw:key')
+                else if (/invalid conds\[\d+\]\.(sym|th|key)/.test(a)) {
+                    bump('throw:cond')
                 }
                 else if (/TypeError/.test(a)) {
                     bump('throw:TypeError')
@@ -666,8 +674,10 @@ let run = (nS, plant) => {
             if (!('bad' in s.conds)) {
                 let hole = s.conds.holes.length > 0
                 let allAnd = s.conds.list.every((c) => c.opr !== 'or')
-                let allNum = s.conds.list.every((c) => (c.th.t === 'none') || (c.th.t === 'v' && typeof c.th.v === 'number'))
-                bump(hole ? 'cond:holes' : (!allAnd ? 'cond:or' : (!allNum ? 'cond:thNonNum' : 'cond:maskable')))
+                bump(hole ? 'cond:holes' : (!allAnd ? 'cond:or' : 'cond:maskable'))
+                if (s.conds.list.some((c) => c.th.t === 'v' && typeof c.th.v === 'string')) {
+                    bump('cond:thStr')
+                }
             }
             if (s.unit.t === 'obj') {
                 bump(s.unit.strict ? 'unit:strict' : 'unit:nonNum')
@@ -681,8 +691,8 @@ let run = (nS, plant) => {
             else {
                 bump(`unit:${s.unit.t}`)
             }
-            if (ca.length > 0 && /[1-9]/.test(ca)) {
-                bump('th:valueOfCalled')
+            if (ca.length > 0) {
+                bump('th:valueOf')
             }
             bump(`n:${data.n}`)
         }
@@ -717,9 +727,10 @@ try {
         console.log('根數分布:', Object.keys(stats).filter((k) => k.startsWith('n:')).map((k) => `${k.slice(2)}:${stats[k]}`).join(' '))
         //各類輸入之下限(以評估數之比例, 防止產生器漂移使某類消失)
         let need = [
-            ['outcome:ok-trades', 0.25], ['outcome:ok-zero', 0.05], ['outcome:throw', 0.05], ['cond:maskable', 0.15], ['cond:or', 0.05], ['cond:thNonNum', 0.05], ['cond:holes', 0.01],
+            ['outcome:ok-trades', 0.25], ['outcome:ok-zero', 0.05], ['outcome:throw', 0.05], ['cond:maskable', 0.15], ['cond:or', 0.05], ['cond:thStr', 0.1], ['cond:holes', 0.01],
             ['unit:strict', 0.2], ['unit:nonNum', 0.02], ['unit:omit', 0.15], ['unit:accessor:throw', 0.005], ['unit:accessor:seq', 0.005], ['unit:proxy', 0.01],
-            ['throw:unit', 0.005], ['throw:boom', 0.003], ['throw:key', 0.003], ['th:valueOfCalled', 0.02], ['reuseObjectMutate', 0.02],
+            ['throw:unit', 0.005], ['throw:boom', 0.003], ['reuseObjectMutate', 0.02],
+            ...(onlyValid ? [] : [['throw:cond', 0.03], ['th:valueOf', 0.005]]),
         ]
         for (let [k, p] of need) {
             if ((stats[k] || 0) < r.nEval * p) {

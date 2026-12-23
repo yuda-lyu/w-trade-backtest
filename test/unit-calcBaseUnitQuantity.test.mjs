@@ -1,6 +1,9 @@
 import assert from 'assert'
+import vm from 'vm'
 import calcBaseUnitQuantity from '../src/calcBaseUnitQuantity.mjs'
-import { mulberry32 } from './unit-setup.mjs'
+import buildBaseUnitNotional from '../src/buildBaseUnitNotional.mjs'
+import buildStrategyFastSession from '../src/buildStrategyFastSession.mjs'
+import { mulberry32, buildArrOhlc, buildArrSig } from './unit-setup.mjs'
 
 
 //規格來源: src/calcBaseUnitQuantity.mjs(草擬規則R-BU-01, 由套件端定)
@@ -172,6 +175,26 @@ describe('calcBaseUnitQuantity', function() {
         assert.throws(() => calcBaseUnitQuantity(2000, { stepSize: 1, minQty: 0, minNotional: 0 }), { message: 'invalid rule.minQty: must be a positive number' })
         //參數由左至右: price與rule皆無效時先報price
         assert.throws(() => calcBaseUnitQuantity(0, null), { message: 'invalid price: must be a positive number' })
+    })
+
+    it('一般物件之判定同wsemi isPlainObj: 其他執行環境(vm、iframe)之物件字面值、帶Symbol.toStringTag之物件字面值皆有效, 三個收規則之入口一致', function() {
+        //規則帳本R-BU-01、R-COND-02: 一般物件不以本執行環境之Object.prototype判定
+        let forms = {
+            'vm之物件字面值': (o) => vm.runInNewContext(`(${JSON.stringify(o)})`),
+            '帶toStringTag之物件字面值': (o) => ({ ...o, [Symbol.toStringTag]: 'Rule' }),
+        }
+        let sess = buildStrategyFastSession({ arrOhlc: buildArrOhlc(), mode: 'long', serieses: { sig: buildArrSig() } })
+        let ev = (unit) => sess.evaluate({ conds: [{ key: 'sig', th: 0.5 }], tp: 0.05, sl: 0.03, settings: { unit } }, { withOrders: true })
+        for (let [tag, f] of Object.entries(forms)) {
+            assert.deepStrictEqual(calcBaseUnitQuantity(2000, f(RA), f({ units: 2 })), calcBaseUnitQuantity(2000, RA, { units: 2 }), tag)
+            let unit = f({ units: 2 })
+            unit.rule = f(RA)
+            assert.strictEqual(buildBaseUnitNotional(unit, 'unit').getNotional(2000), buildBaseUnitNotional({ rule: RA, units: 2 }, 'unit').getNotional(2000), tag)
+            assert.deepStrictEqual(ev(unit), ev({ rule: RA, units: 2 }), tag)
+        }
+        //其他執行環境之非一般物件仍無效
+        assert.throws(() => calcBaseUnitQuantity(2000, vm.runInNewContext('new Map()')), { message: 'invalid rule: must be an object' })
+        assert.throws(() => calcBaseUnitQuantity(2000, vm.runInNewContext('[]')), { message: 'invalid rule: must be an object' })
     })
 
     it('負向(opt): opt非物件時throw; opt為undefined或null視為未給; buffer與units給了而無效即throw(不改用預設)', function() {

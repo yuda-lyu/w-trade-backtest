@@ -1,8 +1,9 @@
 import each from 'lodash-es/each.js'
-import get from 'lodash-es/get.js'
 import sortBy from 'lodash-es/sortBy.js'
 import dig from 'wsemi/src/dig.mjs'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
 import haskey from 'wsemi/src/haskey.mjs'
+import { readNumOpt } from './parseSettings.mjs'
 
 
 /**
@@ -11,13 +12,14 @@ import haskey from 'wsemi/src/haskey.mjs'
  * 各單僅檢查time大於timeStart之K棒，long以Low<=priceStopLoss先判止損、High>=priceTakeProfit判止盈，short以High>=priceStopLoss先判止損、Low<=priceTakeProfit判止盈
  * long盈虧為uTrade*(priceEnd/priceStart)-uTrade-2*uFee，short盈虧為(priceStart-priceEnd)*(uTrade/priceStart)-2*uFee
  * 依timeStart排序逐單累計uCumuProfitOrLoss與uEquity(自uIni起算)，modeResult為盈虧<0時'loss'否則'profit'，未觸發止盈止損者維持原單(未平倉)
+ * opt.uIni須為正數，收數字或數字字串並轉為Number(其後只用轉換值)；未給(undefined或null)為1000；給了而無效時reject且先於改寫任何訂單，訊息為`invalid opt.uIni: must be a positive number`
  *
  * Unit Test: {@link https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs Github}
  * @function
  * @param {Array} arrOhlc 輸入K線陣列，各元素需含time、High、Low欄位
  * @param {Array} orders 輸入下單陣列，各元素需含mode('long'或'short')、timeStart、priceStart、uTrade、priceTakeProfit、priceStopLoss、uFee欄位
  * @param {Object} [opt={}] 輸入設定物件，預設{}
- * @param {Number} [opt.uIni=1000] 輸入初始資金數字，預設1000
+ * @param {Number|String} [opt.uIni=1000] 輸入初始資金正數或數字字串，預設1000
  * @returns {Promise} 回傳Promise，resolve為結算後訂單陣列
  * @example
  *
@@ -68,11 +70,11 @@ import haskey from 'wsemi/src/haskey.mjs'
  */
 let calcOrders = async(arrOhlc, orders, opt = {}) => {
 
+    //uIni, 給了而無效於此throw(先於改寫任何訂單), 數字字串轉為Number(以原字串累加時為字串相接)
+    let uIni = readNumOpt(getOptReader('w-trade-backtest calcOrders', opt), 'uIni', 1000, 'p')
+
     //sortBy, 已或未平倉訂單一定有timeStart欄位
     orders = sortBy(orders, 'timeStart')
-
-    //uIni
-    let uIni = get(opt, 'uIni', 1000)
 
     //kpOhlc
     let kpOhlc = {}

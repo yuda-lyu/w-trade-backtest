@@ -96,18 +96,18 @@ describe('genReport', function() {
     })
 
     it('fpOrders非有效字串時reject', async function() {
-        await assert.rejects(genReport(ott, ''), { message: `invalid fpOrders` })
+        await assert.rejects(genReport(ott, ''), { message: `invalid fpOrders: must be a non-empty string` })
     })
 
     it('fpOrders非檔案時reject', async function() {
         let fp = path.resolve(fdTmp, 'gr-none', 'orders.json')
-        await assert.rejects(genReport(ott, fp), { message: `fpOrders[${fp}] is not a file` })
+        await assert.rejects(genReport(ott, fp), { message: `invalid fpOrders: must be an existing file` })
     })
 
     it('orders.json內容非有效陣列時reject', async function() {
         let fp = path.resolve(fdTmp, 'gr-invalid', 'orders.json')
         fsWriteJson(fp, [])
-        await assert.rejects(genReport(ott, fp), { message: `orders in fpOrders[${fp}] is not an effective array` })
+        await assert.rejects(genReport(ott, fp), { message: `invalid fpOrders: must be a JSON file with a non-empty array of orders` })
     })
 
 })

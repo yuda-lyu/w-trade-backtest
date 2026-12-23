@@ -41,7 +41,7 @@ describe('runStrategy', function() {
     })
 
     it('mode非long或short時reject', async function() {
-        await assert.rejects(runStrategy(ott, { mode: 'x' }, funGetSeries), { message: `invalid strategy.mode[x] not 'long' or 'short'` })
+        await assert.rejects(runStrategy(ott, { mode: 'x' }, funGetSeries), { message: `invalid strategy.mode: must be one of 'long', 'short'` })
     })
 
     it('withSummary:false時summary不含統計欄位', async function() {

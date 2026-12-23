@@ -1,4 +1,4 @@
-import isobj from 'wsemi/src/isobj.mjs'
+import isPlainObj from 'wsemi/src/isPlainObj.mjs'
 import isenum from 'wsemi/src/isenum.mjs'
 import iseint from 'wsemi/src/iseint.mjs'
 import cdbl from 'wsemi/src/cdbl.mjs'
@@ -44,14 +44,8 @@ let ceilDiv = (a, b) => (a + b - 1n) / b
 //p10, 10的整數次方
 let p10 = (n) => 10n ** BigInt(n)
 
-//isPlainObject, 一般物件(跨套件規格O1): isobj為真且原型為Object.prototype或null, 類別實例、Date、Map、陣列、函數等皆非(內部用, 不入文件)
-let isPlainObject = (v) => {
-    if (!isobj(v)) {
-        return false
-    }
-    let p = Object.getPrototypeOf(v)
-    return p === Object.prototype || p === null
-}
+//isPlainObject, 一般物件(跨套件規格O1), 即wsemi isPlainObj: 物件字面值、Object.create(null)與其他執行環境(vm、iframe)之一般物件為真, 類別實例、Date、Map、陣列、函數等皆非(內部用, 不入文件)
+let isPlainObject = isPlainObj
 
 
 //parseBaseUnitPrice, 解析並檢測價格(內部用, 不入文件): 有效數字(isenum判定, 數字或數字字串)且大於0, 通過即以cdbl轉為Number後使用; 無效時throw(訊息不含輸入值), name為訊息所用之名稱
