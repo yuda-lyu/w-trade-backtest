@@ -8,10 +8,16 @@ let renderProfitPlot = (ele, orders, opt = {}) => {
     let echarts = window.echarts
 
     if (!w.isEle(ele)) {
-        throw new Error(`invalid ele`)
+        throw new Error(`invalid ele: must be an element`)
     }
-    if (!w.isearr(orders)) {
-        throw new Error(`invalid orders`)
+    if (!w.isarr(orders)) {
+        throw new Error(`invalid orders: must be an array`)
+    }
+
+    //inds, 各點所取之訂單索引(依進場時刻排列, 同一時刻只取最後一筆), 由產製報告之程式以時刻比較算出(見genReportCore.mjs)
+    let inds = opt.inds
+    if (!w.isarr(inds)) {
+        throw new Error(`invalid opt.inds: must be an array`)
     }
 
     let p2r = (p) => {
@@ -40,14 +46,7 @@ let renderProfitPlot = (ele, orders, opt = {}) => {
         return f
     }
 
-    let ordersDedup = _
-        .chain(orders)
-        .groupBy(o => o.timeStart)
-        .map(group => _.last(group)) //同一時間取最後一筆
-        .sortBy(o => o.timeStart) //重新依時間排序
-        .value()
-
-    ordersDedup = _.filter(ordersDedup, (o) => {
+    let ordersDedup = _.filter(_.map(inds, (i) => orders[i]), (o) => {
         return w.isnum(o.uCumuProfitOrLoss) && w.isestr(o.rCumuProfitOrLoss)
     })
 
@@ -186,6 +185,16 @@ let renderProfitPlot = (ele, orders, opt = {}) => {
                 data: rsEquity,
             },
         ],
+    }
+
+    //零筆訂單仍須繪圖(報告於同一段程式依序繪各圖表, 此處拋錯會使其後之表格與時間軸皆不顯示), 以文字表明
+    if (orders.length === 0) {
+        optChart.title = {
+            text: '沒有訂單',
+            left: 'center',
+            top: 'middle',
+            textStyle: { color: '#999', fontSize: 14, fontWeight: 'normal' },
+        }
     }
 
     let chart = echarts.init(ele)
