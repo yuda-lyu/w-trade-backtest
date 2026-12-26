@@ -101,6 +101,58 @@ describe('runStrategies', function() {
         assert.deepStrictEqual(rr.skipped, [{ sid: 's2', index: 1, message: 'can not run strategy (Error)' }])
     })
 
+    it('無任何策略或K線無資料而取不到起訖時間時reject, 訊息為固定詞彙', async function() {
+        let msg = { message: 'invalid timeOhlcStart: must be a non-empty string' }
+        await assert.rejects(runStrategies(ott, [], funGetSeries), msg)
+        await assert.rejects(runStrategies(ott, [{ sid: 's1', ...buildStrategy('long', '>', 0.5) }], async (key) => (key === 'btc' ? [] : funGetSeries(key)), { withSummary: false }), msg)
+    })
+
+    it('任一策略之K線起訖時間無效時reject, 與該策略之次序無關; withSummary為false時只檢測是否為有效字串; K線混用帶與不帶時差之策略列於skipped', async function() {
+        //規格: 規則帳本R-DATE-04(摘要逐一檢核每個策略之區間時間)、R-BAR-01(混用者於執行該策略時即拒收, 依R-COND-04列於skipped)
+        let bar = (time) => ({ time, Open: 100, High: 101, Low: 99, Close: 100 })
+        let kpOhlc = {
+            good: [bar('2020-01-01T00:00:00'), bar('2020-01-02T00:00:00')],
+            badStart: [bar('abc'), bar('2020-01-02T00:00:00')],
+            badEnd: [bar('2020-01-01T00:00:00'), bar('2020-02-30T00:00:00')],
+            mixed: [bar('2020-01-01T00:00:00'), bar('2020-01-02T00:00:00Z')],
+            none: [bar(undefined), bar('2020-01-02T00:00:00')],
+            noneEnd: [bar('2020-01-01T00:00:00'), bar(undefined)],
+        }
+        let fgs = async (key) => kpOhlc[key] || kpOhlc.good.map((v) => ({ time: v.time, param: 0 }))
+        let mk = (keyOhlc) => ({ sid: keyOhlc, ...buildStrategy('long', '>', 0.5), keyOhlc })
+        let cases = [
+            ['badStart', 'invalid timeOhlcStart: must be a time string'],
+            ['badEnd', 'invalid timeOhlcEnd: must be a time string'],
+        ]
+        for (let [k, message] of cases) {
+            for (let ss of [[mk(k), mk('good')], [mk('good'), mk(k), mk('good')], [mk('good'), mk(k)]]) {
+                await assert.rejects(runStrategies(ott, ss, fgs), { message }, `${k} ${ss.length}`)
+                assert.strictEqual((await runStrategies(ott, ss, fgs, { withSummary: false })).skipped.length, 0)
+            }
+        }
+        for (let withSummary of [true, false]) {
+            await assert.rejects(runStrategies(ott, [mk('none'), mk('good')], fgs, { withSummary }), { message: 'invalid timeOhlcStart: must be a non-empty string' })
+            await assert.rejects(runStrategies(ott, [mk('noneEnd'), mk('good')], fgs, { withSummary }), { message: 'invalid timeOhlcEnd: must be a non-empty string' })
+        }
+        //混用者: 與該策略之次序、是否計算摘要皆無關, 其餘策略之結果同未給該策略者; 只有該策略時reject
+        let skip = (index) => [{ sid: 'mixed', index, message: 'can not run strategy (Error)' }]
+        for (let withSummary of [true, false]) {
+            let ref = await runStrategies(ott, [mk('good'), mk('good')], fgs, { withSummary })
+            for (let index of [0, 1, 2]) {
+                let ss = [mk('good'), mk('good')]
+                ss.splice(index, 0, mk('mixed'))
+                let rr = await runStrategies(ott, ss, fgs, { withSummary })
+                assert.deepStrictEqual(rr.skipped, skip(index))
+                assert.deepStrictEqual(rr.orders, ref.orders)
+                assert.deepStrictEqual({ ...rr.summary, timeTest: '' }, { ...ref.summary, timeTest: '' })
+            }
+            await assert.rejects(runStrategies(ott, [mk('mixed')], fgs, { withSummary }), { message: 'can not run any strategy', skipped: skip(0) })
+        }
+        //對照: 皆有效者可用, 摘要之起訖取最後一個策略者
+        let { summary } = await runStrategies(ott, [mk('good'), mk('good')], fgs)
+        assert.deepStrictEqual([summary.timeOhlcStart, summary.timeOhlcEnd, summary.btDays], ['2020-01-01T00:00:00', '2020-01-02T00:00:00', 1])
+    })
+
     it('略過之策略列於skipped: sid為原值, index為其於strategies之索引, message為固定訊息而不含原始錯誤之文字; 其餘策略之結果同未給該策略者', async function() {
         let good = (sid) => ({ sid, ...buildStrategy('long', '>', 0.5) })
         let omit = (s, k) => {
@@ -128,10 +180,10 @@ describe('runStrategies', function() {
             [onKey('coded'), 'can not run strategy (Error ENOENT)'],
             [onKey('text'), 'can not run strategy (string)'],
             [omit(good('SID-1'), 'mode'), `invalid strategies[1].mode: must be one of 'long', 'short'`],
-            [omit(good('SID-1'), 'keyOhlc'), 'invalid strategies[1].keyOhlc'],
-            [{ ...good('SID-1'), keyOhlc: 5 }, 'invalid strategies[1].keyOhlc'],
-            [omit(good('SID-1'), 'conds'), 'invalid strategies[1].conds'],
-            [{ ...good('SID-1'), conds: {} }, 'invalid strategies[1].conds'],
+            [omit(good('SID-1'), 'keyOhlc'), 'invalid strategies[1].keyOhlc: must be a non-empty string'],
+            [{ ...good('SID-1'), keyOhlc: 5 }, 'invalid strategies[1].keyOhlc: must be a non-empty string'],
+            [omit(good('SID-1'), 'conds'), 'invalid strategies[1].conds: must be a non-empty array'],
+            [{ ...good('SID-1'), conds: {} }, 'invalid strategies[1].conds: must be a non-empty array'],
         ]
         let omitTime = (r) => {
             let o = { ...r, summary: { ...r.summary } }
@@ -162,7 +214,7 @@ describe('runStrategies', function() {
                 assert.strictEqual(err.message, 'can not run any strategy')
                 assert.deepStrictEqual(err.skipped, [
                     { sid: 'SID-1', index: 0, message: 'can not run strategy (Error)' },
-                    { sid: 'SID-2', index: 1, message: 'invalid strategies[1].keyOhlc' },
+                    { sid: 'SID-2', index: 1, message: 'invalid strategies[1].keyOhlc: must be a non-empty string' },
                     { sid: 'SID-1', index: 2, message: 'can not run strategy (Error ENOENT)' },
                 ])
                 assert.ok(!`${err.stack}${JSON.stringify(err)}`.includes('SECRET'))

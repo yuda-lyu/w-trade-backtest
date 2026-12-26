@@ -2,7 +2,7 @@ import assert from 'assert'
 import calcOrders from '../src/calcOrders.mjs'
 import calcSummary from '../src/calcSummary.mjs'
 import ott from '../src/ott.mjs'
-import { approx, t00, t20, buildArrOhlc, buildOrders } from './unit-setup.mjs'
+import { approx, t00, t20, buildArrOhlc, buildOrders, BAD_TIMES, TIME_PAIRS, TIME_MIXED } from './unit-setup.mjs'
 
 
 //規格來源: src/calcSummary.mjs
@@ -23,9 +23,22 @@ describe('calcSummary', function() {
         assert.ok(approx(sm.uEquityFinal, 1006.7), `uEquityFinal=${sm.uEquityFinal}`)
     })
 
-    it('timeOhlcStart、timeOhlcEnd非有效字串時reject, 訊息不含輸入值', async function() {
-        await assert.rejects(calcSummary(ott, 1000, [], '', t20), { message: `invalid timeOhlcStart: must be a non-empty string` })
-        await assert.rejects(calcSummary(ott, 1000, [], t00, 6), { message: `invalid timeOhlcEnd: must be a non-empty string` })
+    it('timeOhlcStart、timeOhlcEnd非有效時間字串或一帶一不帶時差時reject且先於改寫任何訂單, 訊息不含輸入值', async function() {
+        //規格: 規則帳本R-DATE-04
+        let orders = await calcOrders(buildArrOhlc(), buildOrders(), { uIni: 1000 })
+        let before = JSON.stringify(orders)
+        for (let v of [...BAD_TIMES, '', undefined, null]) {
+            await assert.rejects(calcSummary(ott, 5000, orders, v, t20), { message: 'invalid timeOhlcStart: must be a time string' })
+            await assert.rejects(calcSummary(ott, 5000, orders, t00, v), { message: 'invalid timeOhlcEnd: must be a time string' })
+        }
+        for (let [ts, te] of TIME_MIXED) {
+            await assert.rejects(calcSummary(ott, 5000, orders, ts, te), { message: 'invalid timeOhlcEnd: must be a time string with a UTC offset if and only if timeOhlcStart has one' })
+        }
+        assert.strictEqual(JSON.stringify(orders), before)
+        //對照: 有效之各種寫法照常計算
+        for (let [ts, te, days] of TIME_PAIRS) {
+            assert.strictEqual((await calcSummary(ott, 1000, [], ts, te)).btDays, days)
+        }
     })
 
 })

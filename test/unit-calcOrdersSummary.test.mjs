@@ -3,7 +3,7 @@ import calcOrders from '../src/calcOrders.mjs'
 import calcOrdersRatio from '../src/calcOrdersRatio.mjs'
 import calcOrdersSummary from '../src/calcOrdersSummary.mjs'
 import ott from '../src/ott.mjs'
-import { approx, t00, t20, buildArrOhlc, buildOrders } from './unit-setup.mjs'
+import { approx, t00, t20, buildArrOhlc, buildOrders, BAD_TIMES, TIME_PAIRS, TIME_MIXED } from './unit-setup.mjs'
 
 
 //規格來源: src/calcOrdersSummary.mjs
@@ -69,9 +69,26 @@ describe('calcOrdersSummary', function() {
         }, { message: `invalid uIni: must be a positive number` })
     })
 
-    it('timeOhlcStart、timeOhlcEnd非有效字串時throw, 訊息不含輸入值', function() {
-        assert.throws(() => calcOrdersSummary(1000, [], 0, t20), { message: `invalid timeOhlcStart: must be a non-empty string` })
-        assert.throws(() => calcOrdersSummary(1000, [], t00, ''), { message: `invalid timeOhlcEnd: must be a non-empty string` })
+    it('timeOhlcStart、timeOhlcEnd非有效時間字串或一帶一不帶時差時throw, 訊息不含輸入值, 不產出值為NaN之摘要', function() {
+        //規格: 規則帳本R-DATE-04
+        for (let v of [...BAD_TIMES, '', undefined, null]) {
+            assert.throws(() => calcOrdersSummary(1000, [], v, t20), { message: 'invalid timeOhlcStart: must be a time string' })
+            assert.throws(() => calcOrdersSummary(1000, [], t00, v), { message: 'invalid timeOhlcEnd: must be a time string' })
+        }
+        for (let [ts, te] of TIME_MIXED) {
+            assert.throws(() => calcOrdersSummary(1000, [], ts, te), { message: 'invalid timeOhlcEnd: must be a time string with a UTC offset if and only if timeOhlcStart has one' })
+        }
+        //對照: 有效之各種寫法照常計算
+        for (let [ts, te, days] of TIME_PAIRS) {
+            assert.strictEqual(calcOrdersSummary(1000, [], ts, te).btDays, days)
+        }
+    })
+
+    it('ordersAll內有訂單未給timeStart時throw, 訊息不含輸入值', function() {
+        let msg = { message: 'invalid ordersAll: must be an array of orders with a non-empty timeStart string' }
+        for (let timeStart of [undefined, null, '', 5]) {
+            assert.throws(() => calcOrdersSummary(1000, [{ timeStart, uTrade: 100, modeResult: '' }], t00, t20), msg)
+        }
     })
 
     it('舊簽章(第一參數為ott函數)與其他非正數之第一參數皆throw, 不錯位計算', async function() {

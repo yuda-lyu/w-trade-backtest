@@ -1,5 +1,15 @@
+import filter from 'lodash-es/filter.js'
+import get from 'lodash-es/get.js'
+import map from 'lodash-es/map.js'
+import reject from 'lodash-es/reject.js'
+import sortBy from 'lodash-es/sortBy.js'
 import iseint from 'wsemi/src/iseint.mjs'
 import cint from 'wsemi/src/cint.mjs'
+import isday from 'wsemi/src/isday.mjs'
+import istime from 'wsemi/src/istime.mjs'
+import istimems from 'wsemi/src/istimems.mjs'
+import istimeTZ from 'wsemi/src/istimeTZ.mjs'
+import istimemsTZ from 'wsemi/src/istimemsTZ.mjs'
 import getTimeDiff from 'wsemi/src/getTimeDiff.mjs'
 import getDayDiff from 'wsemi/src/getDayDiff.mjs'
 
@@ -60,6 +70,277 @@ let parseBarTime = (obj, name = 'opt') => {
     }
 
     return { intervalSec, timeBasis }
+}
+
+
+/**
+ * 判斷是否為回測起訖所收之時間字串(內部用, 不入聚合入口與文件)
+ *
+ * 收不帶時差之日、秒、毫秒時間(wsemi isday、istime、istimems)與帶時差之秒、毫秒時間(istimeTZ、istimemsTZ)，日期須存在；即wsemi getTimeDiff所收者
+ *
+ * @function
+ * @param {*} v 輸入值
+ * @returns {Boolean} 回傳是否有效布林值
+ * @example
+ *
+ * console.log(isBarTime('2020-01-01T00:00:00'), isBarTime('2020-02-30T00:00:00'))
+ * // => true false
+ *
+ */
+let isBarTime = (v) => isday(v) || istime(v) || istimems(v) || istimeTZ(v) || istimemsTZ(v)
+
+
+/**
+ * 檢測回測之起訖時間(內部用, 不入聚合入口與文件)
+ *
+ * 供calcSummary、calcOrdersSummary、runStrategies(逐策略)與genReport(起訖皆明給時，先於讀取檔案)共用；任一非有效時間字串(見isBarTime)時throw(訊息為`invalid timeOhlcStart: must be a time string`或timeOhlcEnd)，兩者一帶一不帶時差時throw(訊息為`invalid timeOhlcEnd: must be a time string with a UTC offset if and only if timeOhlcStart has one`)，不含輸入值：否則回測天數為NaN而摘要之年化欄位成為'NaN%'
+ * 不檢查先後
+ *
+ * @function
+ * @param {*} timeOhlcStart 輸入起始時間
+ * @param {*} timeOhlcEnd 輸入結束時間
+ * @returns {undefined} 無回傳，無效時throw
+ * @example
+ *
+ * chkTimeRange('2020-01-01T00:00:00', '2020-01-02T00:00:00')
+ *
+ */
+let chkTimeRange = (timeOhlcStart, timeOhlcEnd) => {
+    if (!isBarTime(timeOhlcStart)) {
+        throw new Error(`invalid timeOhlcStart: must be a time string`)
+    }
+    if (!isBarTime(timeOhlcEnd)) {
+        throw new Error(`invalid timeOhlcEnd: must be a time string`)
+    }
+    if (getTimeDiff(timeOhlcStart, timeOhlcEnd, 'milliseconds') === null) {
+        throw new Error(`invalid timeOhlcEnd: must be a time string with a UTC offset if and only if timeOhlcStart has one`)
+    }
+}
+
+
+//isSameForm, 兩者是否為同一寫法之字串: 長度與秒以後之部分(毫秒與時差)皆相同, 此時字串之次序與相同與否即時刻之次序與相同與否(內部用)
+let isSameForm = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length && a.slice(19) === b.slice(19)
+
+
+/**
+ * 比較兩個時間之先後(內部用, 不入聚合入口與文件)
+ *
+ * 依時刻比較，不依字串：時差不同之時間字串，其字串次序與時刻次序可能相反(如'2020-01-03T02:00:00+14:00'早於'2020-01-03T00:00:00+00:00')
+ * 兩字串為同一寫法者(見isSameForm)，字串次序即時刻次序，逕以字串比較(K線逐根檢查之熱路徑，不逐根解析)；其餘以wsemi getTimeDiff計時刻差
+ * 無從得知時刻差者(任一非有效時間字串，或一帶一不帶時差)以原值之大小比較
+ *
+ * @function
+ * @param {*} a 輸入時間
+ * @param {*} b 輸入時間
+ * @returns {Number} 回傳a早於b為-1、a晚於b為1、相同或無從比較為0
+ * @example
+ *
+ * console.log(cmpBarTime('2020-01-03T02:00:00+14:00', '2020-01-03T00:00:00+00:00'))
+ * // => -1
+ *
+ */
+let cmpBarTime = (a, b) => {
+    if (!isSameForm(a, b)) {
+        let d = getTimeDiff(a, b, 'milliseconds')
+        if (d !== null) {
+            return d > 0 ? -1 : (d < 0 ? 1 : 0)
+        }
+    }
+    return a < b ? -1 : (a > b ? 1 : 0)
+}
+
+
+//isSameBarTime, 兩者是否為同一時間: 相等, 或皆為字串而為同一時刻(cmpBarTime對無從比較者亦回傳0, 故非字串者只認相等)(內部用)
+let isSameBarTime = (a, b) => a === b || (typeof a === 'string' && typeof b === 'string' && cmpBarTime(a, b) === 0)
+
+
+/**
+ * 依時刻由早至晚排序(內部用, 不入聚合入口與文件)
+ *
+ * 供calcOrders、calcSummary、calcOrdersSummary與runStrategies之訂單共用；以cmpBarTime比較，同一時刻者(含寫法不同者)維持所給次序，故結果不因寫法而異；全部為同一寫法者與依字串排序相同
+ * 時間非字串者無從比較，依lodash sortBy之次序排於其後
+ *
+ * @function
+ * @param {Array} rows 輸入物件陣列
+ * @param {String} key 輸入時間之欄名字串
+ * @returns {Array} 回傳排序後之新陣列
+ * @example
+ *
+ * console.log(sortByBarTime([{ t: '2020-01-01T00:00:00Z' }, { t: '2020-01-01T02:00:00+08:00' }], 't'))
+ * // => [ { t: '2020-01-01T02:00:00+08:00' }, { t: '2020-01-01T00:00:00Z' } ]
+ *
+ */
+let sortByBarTime = (rows, key) => {
+    let hasTime = (o) => typeof get(o, key) === 'string'
+    return [
+        ...filter(rows, hasTime).sort((a, b) => cmpBarTime(a[key], b[key])),
+        ...sortBy(reject(rows, hasTime), key),
+    ]
+}
+
+
+/**
+ * 由各時間之變化量計算各時間之累計值(內部用, 不入聚合入口與文件)
+ *
+ * 供calcOrdersSummary與calcOrdersSummarySimple計算持倉共用，使兩者逐位相同；同一時刻之全部變化量(不論寫法)依所給次序併計後才累加，各寫法皆得該時刻之累計值，故累計值不因寫法而異(逐位相同：浮點加法之結果隨次序而異，故不先依寫法分別加總)
+ * 全部為同一寫法者(熱路徑)只檢查一次而不逐一以cmpBarTime比較
+ *
+ * @function
+ * @param {Iterable} deltas 輸入各筆變化量，各元素為[時間字串, 數字]，同一時間可有多筆
+ * @returns {Map} 回傳累計值，鍵為deltas內之各時間
+ * @example
+ *
+ * console.log(accumByBarTime([['2020-01-01T04:00:00Z', -1], ['2020-01-01T00:00:00Z', 1], ['2020-01-01T12:00:00+08:00', 1]]))
+ * // => Map(3) { '2020-01-01T00:00:00Z' => 1, '2020-01-01T04:00:00Z' => 1, '2020-01-01T12:00:00+08:00' => 1 }
+ *
+ */
+let accumByBarTime = (deltas) => {
+
+    //sumBy, 依時間之鍵併計變化量
+    let sumBy = (toKey) => {
+        let kp = new Map()
+        for (let [t, d] of deltas) {
+            let k = toKey(t)
+            kp.set(k, (kp.has(k) ? kp.get(k) : 0) + d)
+        }
+        return kp
+    }
+
+    //kpDelta, 以時間字串為鍵併計; ts, 依時刻由早至晚
+    let kpDelta = sumBy((t) => t)
+    let ts = [...kpDelta.keys()].sort()
+
+    //kpFirst, 同一時刻有多種寫法者, 其第2種以後之寫法對至首種; 有此者改以首種為鍵重新併計
+    let kpFirst = new Map()
+    if (!ts.every((t) => isSameForm(t, ts[0]))) {
+        ts.sort(cmpBarTime)
+        for (let i = 1; i < ts.length; i++) {
+            if (isSameBarTime(ts[i - 1], ts[i])) {
+                kpFirst.set(ts[i], kpFirst.has(ts[i - 1]) ? kpFirst.get(ts[i - 1]) : ts[i - 1])
+            }
+        }
+        if (kpFirst.size > 0) {
+            kpDelta = sumBy((t) => (kpFirst.has(t) ? kpFirst.get(t) : t))
+        }
+    }
+
+    let accm = 0
+    let kpAccm = new Map()
+    for (let t of ts) {
+        if (!kpFirst.has(t)) { //他種寫法緊接首種之後, 沿用其累計值
+            accm += kpDelta.get(t)
+        }
+        kpAccm.set(t, accm)
+    }
+
+    return kpAccm
+}
+
+
+/**
+ * 產生將時間對位至K線之函數(內部用, 不入聚合入口與文件)
+ *
+ * 供runStrategy、buildStrategyFastSession(因子序列之時間)與loadKLinesTpSl(進場時間)共用：以時間為鍵查找K線時，同一時刻而寫法不同者以字串查無而被靜默略過
+ * 回傳之函數收一時間，K線有同一時刻者回傳該根K線之時間字串(K線之寫法)，否則原樣回傳(查無即不對位)；非有效時間字串之K線時間只以字串相同者對位
+ * 字串相同者(熱路徑)與寫法同K線者不逐根比較；其餘以cmpBarTime二分搜尋，先試前次所得之次根(序列多依時間排列)
+ *
+ * @function
+ * @param {Array} ts 輸入各根K線之時間陣列，須依時刻嚴格遞增(見chkOhlcTime)
+ * @returns {Function} 回傳函數，傳入時間回傳對位後之時間
+ * @example
+ *
+ * let alignTime = buildAlignBarTime(['2020-01-01T00:00:00Z', '2020-01-01T04:00:00Z'])
+ * console.log(alignTime('2020-01-01T12:00:00+08:00'))
+ * // => '2020-01-01T04:00:00Z'
+ *
+ */
+let buildAlignBarTime = (ts) => {
+    let own = new Set(ts)
+    let isUni = null //K線是否皆為同一寫法, 惰性判定
+    let us = null //有效之K線時間, 惰性取得
+    let iNext = 0 //前次對到者之次根
+
+    return (t) => {
+
+        //check, 字串相同者即為該根, 非字串者無從比較
+        if (typeof t !== 'string' || own.has(t)) {
+            return t
+        }
+
+        //check, 寫法同K線而字串不同者必非同一時刻
+        if (isUni === null) {
+            isUni = ts.every((v) => isSameForm(v, ts[0]))
+        }
+        if (isUni && isSameForm(t, ts[0])) {
+            return t
+        }
+
+        //二分搜尋
+        if (us === null) {
+            us = ts.filter((v) => isBarTime(v))
+        }
+        let i0 = 0
+        let i1 = us.length - 1
+        let i = Math.min(iNext, i1)
+        while (i0 <= i1) {
+            let r = cmpBarTime(us[i], t)
+            if (r === 0) {
+                iNext = i + 1
+                return us[i]
+            }
+            if (r < 0) {
+                i0 = i + 1
+            }
+            else {
+                i1 = i - 1
+            }
+            i = (i0 + i1) >> 1
+        }
+
+        return t
+    }
+}
+
+
+/**
+ * 檢測K線之時間是否嚴格遞增，且全部帶或全部不帶時差(內部用, 不入聚合入口與文件)
+ *
+ * 供calcOrders、genKLinesTpSl、buildKLinesTpSl、runStrategy與buildStrategyFastSession共用；各根之time重複或倒序時throw，訊息為`invalid ${name}: must be in strictly increasing order of time`，不含輸入值
+ * 重複或倒序時各函數之結果互不相同(依位置掃描者把較早之K線當成其後之K線，依時間查找者只留一根)，故不排序或去重後照算
+ * 帶與不帶時差者混用時無從得知先後，throw且先於次序之判定，訊息為`invalid ${name}: times must be all with or all without a time offset`
+ * 兩者皆只以有效時間(見isBarTime)判定，非有效時間字串之time不由此判定(首末兩根另由起訖時間之檢查拒絕)，亦不影響其前後兩根之判定
+ *
+ * @function
+ * @param {Array} arrOhlc 輸入K線陣列
+ * @param {String} name 輸入錯誤訊息所用之名稱字串
+ * @returns {undefined} 無回傳，無效時throw
+ * @example
+ *
+ * chkOhlcTime([{ time: '2020-01-01T00:00:00' }, { time: '2020-01-01T04:00:00' }], 'arrOhlc')
+ *
+ */
+let chkOhlcTime = (arrOhlc, name) => {
+
+    //isInc, 各時間是否皆晚於前一個: 同一寫法者比字串(熱路徑, 不逐根解析), 其餘須兩者皆有效、同帶或同不帶時差且後者較晚(否則getTimeDiff為null或非正數)
+    //  同一寫法而字串遞增之區段內, 無效者不影響有效者之遞增; 區段相接處兩者皆有效, 故成立即有效時間皆遞增且未混用
+    let msDiff = (ts, i) => getTimeDiff(ts[i - 1], ts[i], 'milliseconds')
+    let isInc = (ts) => ts.every((t, i) => i === 0 || (isSameForm(ts[i - 1], t) ? ts[i - 1] < t : msDiff(ts, i) > 0))
+
+    //有效資料只走訪一次, 不成立者再剔除無效時間重新比較
+    let ts = map(arrOhlc, 'time')
+    if (isInc(ts)) {
+        return
+    }
+    ts = ts.filter((t) => isBarTime(t))
+    if (isInc(ts)) {
+        return
+    }
+
+    //皆為有效時間, 故時刻差為null者即一帶一不帶時差
+    if (ts.some((t, i) => i > 0 && msDiff(ts, i) === null)) {
+        throw new Error(`invalid ${name}: times must be all with or all without a time offset`)
+    }
+    throw new Error(`invalid ${name}: must be in strictly increasing order of time`)
 }
 
 
@@ -169,5 +450,5 @@ let calcDayHoldOpen = (ott, timeStart, timeEnd) => {
 }
 
 
-export { parseBarTime, calcBtDays, calcDayHoldSpan, calcDayHoldOpen }
+export { parseBarTime, isBarTime, chkTimeRange, cmpBarTime, isSameBarTime, sortByBarTime, accumByBarTime, buildAlignBarTime, chkOhlcTime, calcBtDays, calcDayHoldSpan, calcDayHoldOpen }
 export default parseBarTime

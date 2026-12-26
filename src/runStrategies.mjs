@@ -1,9 +1,9 @@
 import each from 'lodash-es/each.js'
 import flatten from 'lodash-es/flatten.js'
 import get from 'lodash-es/get.js'
+import last from 'lodash-es/last.js'
 import map from 'lodash-es/map.js'
 import size from 'lodash-es/size.js'
-import sortBy from 'lodash-es/sortBy.js'
 import getDiagBriefErr from 'wsemi/src/getDiagBriefErr.mjs'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
 import isbol from 'wsemi/src/isbol.mjs'
@@ -14,22 +14,23 @@ import pmSeries from 'wsemi/src/pmSeries.mjs'
 import runStrategy, { readStrategy } from './runStrategy.mjs'
 import calcSummary from './calcSummary.mjs'
 import buildBaseUnitNotional from './buildBaseUnitNotional.mjs'
-import { parseBarTime } from './barTime.mjs'
-import { parseMode, parseCond } from './parseCond.mjs'
+import { parseBarTime, chkTimeRange, sortByBarTime } from './barTime.mjs'
+import { parseMode, parseKeyCond } from './parseCond.mjs'
 import parseSettingsNum, { getSettingsReqKeys, isGiven } from './parseSettings.mjs'
 
 
 /**
  * 執行多策略回測
  *
- * 逐策略呼叫runStrategy(withSummary:false)，各單附加策略sid後合併並依timeStart排序
+ * 逐策略呼叫runStrategy(withSummary:false)，各單附加策略sid後合併並依timeStart之時刻排序(各策略K線之時差寫法可不同)
  * 以各策略settings.uIni總和為初始資金呼叫calcSummary統計合併摘要；策略之settings或settings.uIni未給(undefined或null)時以1000計(同runStrategy於settings整個未給時之預設)
- * 個別策略執行失敗(如取不到序列、mode或keyOhlc或conds未給)時略過該策略，其本金與訂單皆不計入，並列於回傳之skipped，各元素為{sid,index,message}：sid為該策略之sid(原值)，index為其於strategies之索引，message為固定訊息(如`invalid strategies[索引].keyOhlc`)，其他錯誤為`can not run strategy (錯誤類別 錯誤碼)`(如`can not run strategy (Error ENOENT)`)，不含原始錯誤之文字；沒有略過者為空陣列；要原始錯誤時以runStrategy單獨執行該策略
+ * 個別策略執行失敗(如取不到序列、mode或keyOhlc或conds未給)時略過該策略，其本金與訂單皆不計入，並列於回傳之skipped，各元素為{sid,index,message}：sid為該策略之sid(原值)，index為其於strategies之索引，message為固定訊息(如`invalid strategies[索引].keyOhlc: must be a non-empty string`)，其他錯誤為`can not run strategy (錯誤類別 錯誤碼)`(如`can not run strategy (Error ENOENT)`)，不含原始錯誤之文字；沒有略過者為空陣列；要原始錯誤時以runStrategy單獨執行該策略
  * 全部策略皆執行失敗時reject，訊息為`can not run any strategy`，各策略之失敗原因設於錯誤之skipped(形狀同回傳之skipped)
  * 各策略settings給unit({rule,buffer,units}，見calcBaseUnitQuantity與runStrategy)時各單名義依基礎單位；unit給了而無效時先於任何策略之執行即reject(不被上述個別策略之略過吞掉，以免無效之下單單位使該策略被靜默略過)，訊息為`invalid strategies[索引].settings.unit…`；未給(undefined或null)時行為不變
  * 各策略settings之數值欄(uIni、uTrade、rTakeProfit、rStopLoss、rFee，判準見runStrategy)收數字或數字字串並轉為Number，與runStrategy同一檢測函數；給了而無效時先於任何策略之執行即reject(訊息為`invalid strategies[索引].settings.uIni: must be a positive number`等)，不被上述個別策略之略過吞掉；uIni為數字字串者以轉換值計入本金
  * 計算摘要(opt.withSummary為true)時，settings內摘要所用之uTrade(給unit者除外)、rTakeProfit、rStopLoss與rFee不可未給(undefined或null)，opt.withCalcOrderProfitOrLoss為false時只有uTrade；未給時同樣先於任何策略之執行即reject，訊息同無效者(如`invalid strategies[索引].settings.rFee: must be a non-negative number`)；uIni未給者以1000計；settings整個未給(或非物件、空物件)時各欄取runStrategy之預設
- * 各策略之mode給了而非'long'或'short'、conds各元素之sym給了而非'>'或'<'、th給了而非有效數字時，先於任何策略之執行即reject(訊息為`invalid strategies[索引].mode: must be one of 'long', 'short'`、`invalid strategies[索引].conds[索引].sym: must be one of '>', '<'`、`invalid strategies[索引].conds[索引].th: must be a finite number`)，不被上述個別策略之略過吞掉
+ * 計算摘要時，每個執行成功之策略其K線首末兩根之time皆須為有效時間字串，任一不合即reject(訊息同calcSummary)；K線之time重複、倒序或混用帶與不帶時差者為執行失敗之策略，依上述略過並列於skipped
+ * 各策略之mode給了而非'long'或'short'、conds各元素之key非有效字串(訊息為`invalid strategies[索引].conds[索引].key: must be a non-empty string`)、sym給了而非'>'或'<'、th給了而非有效數字、opr給了而非'and'或'or'時，先於任何策略之執行即reject(訊息為`invalid strategies[索引].mode: must be one of 'long', 'short'`、`invalid strategies[索引].conds[索引].sym: must be one of '>', '<'`、`invalid strategies[索引].conds[索引].th: must be a finite number`、`invalid strategies[索引].conds[索引].opr: must be one of 'and', 'or'`)，不被上述個別策略之略過吞掉
  * 合併摘要之本金為各策略settings.uIni(轉換值)之總和(不因unit改變)，最大持倉名義(uTradeAllMax)是否超過本金不檢，由呼叫端以summary自行比較
  * 各策略settings可給intervalSec(每根K線之秒數)與timeBasis(時間口徑，見runStrategy)，合併摘要依之計算；各策略之intervalSec與timeBasis須相同(未給者視為null與'open')，給了而無效或各策略不同時先於任何策略之執行即reject，訊息為`invalid strategies[索引].settings.intervalSec…`或`invalid strategies[索引].settings.timeBasis…`(不同者為`… must be the same for all strategies`)；皆未給時行為不變
  *
@@ -105,7 +106,7 @@ let runStrategies = async (ott, strategies, funGetSeries, opt = {}) => {
     //withSummary
     let withSummary = rd('withSummary', true, isbol, 'a boolean', 'true')
 
-    //check mode, conds之sym與th, 給了而無效於此throw(先於任何策略之執行); 理由同下列settings.unit: 誤打之方向或比較式若只由runStrategy拒絕, 會被逐策略之try/catch吞掉而使該策略被靜默略過
+    //check mode, conds之key、sym、th與opr, 給了而無效(key缺漏亦同)於此throw(先於任何策略之執行); 理由同下列settings.unit: 誤打之方向或比較式若只由runStrategy拒絕, 會被逐策略之try/catch吞掉而使該策略被靜默略過
     //check settings.unit, 給了而無效於此throw(先於任何策略之執行); 下列逐策略之try/catch會略過失敗之策略, 若不先檢測則無效之unit使該策略被靜默略過
     //check settings.intervalSec, settings.timeBasis, 同上須先檢測, 且各策略須相同(合併摘要只能有一種口徑), bt0為合併摘要所用者
     //check settings之數值欄(uIni, uTrade, rTakeProfit, rStopLoss, rFee), 同上須先檢測(與runStrategy同一檢測函數, 各入口一致), kpUIni儲存各策略uIni之轉換值(數字字串轉為Number), 下列累加本金只用轉換值
@@ -121,7 +122,7 @@ let runStrategies = async (ott, strategies, funGetSeries, opt = {}) => {
         let conds = get(strategy, 'conds', null)
         if (isearr(conds)) {
             each(conds, (cond, i) => {
-                parseCond(cond, `strategies[${k}].conds`, i)
+                parseKeyCond(cond, `strategies[${k}].conds`, i)
             })
         }
         let st = get(strategy, 'settings', null)
@@ -151,7 +152,7 @@ let runStrategies = async (ott, strategies, funGetSeries, opt = {}) => {
     let uIniAll = 0
     let ordersAll = []
     let skipped = []
-    let r = null
+    let ranges = [] //各策略之K線起訖時間
     await pmSeries(strategies, async(strategy, k) => {
 
         //sid
@@ -169,10 +170,13 @@ let runStrategies = async (ott, strategies, funGetSeries, opt = {}) => {
             }
 
             //runStrategy
-            r = await runStrategy(ott, strategy, funGetSeries, { withCalcOrderProfitOrLoss, withSummary: false })
+            let r = await runStrategy(ott, strategy, funGetSeries, { withCalcOrderProfitOrLoss, withSummary: false })
 
             //累加初始金額(本金)
             uIniAll += kpUIni[k]
+
+            //push
+            ranges.push({ timeOhlcStart: get(r, 'summary.timeOhlcStart', ''), timeOhlcEnd: get(r, 'summary.timeOhlcEnd', '') })
 
             //add sid, push
             if (size(r.orders) >= 1) {
@@ -198,9 +202,9 @@ let runStrategies = async (ott, strategies, funGetSeries, opt = {}) => {
     ordersAll = flatten(ordersAll)
     // console.log('ordersAll', ordersAll)
 
-    //sortBy
+    //sortByBarTime
     if (size(ordersAll) >= 2) {
-        ordersAll = sortBy(ordersAll, 'timeStart')
+        ordersAll = sortByBarTime(ordersAll, 'timeStart')
     }
     // console.log('size(ordersAll)', size(ordersAll))
 
@@ -209,17 +213,21 @@ let runStrategies = async (ott, strategies, funGetSeries, opt = {}) => {
         throw Object.assign(new Error('can not run any strategy'), { skipped })
     }
 
-    //timeOhlcStart, timeOhlcEnd
-    let timeOhlcStart = get(r, 'summary.timeOhlcStart', '') //各策略ohlc起訖時間皆相同, 取最後r內的timeOhlcStart來使用
-    let timeOhlcEnd = get(r, 'summary.timeOhlcEnd', '') //各策略ohlc起訖時間皆相同, 取最後r內的timeOhlcEnd來使用
+    //check, 逐一檢測各策略之起訖時間: 只檢最後一個時, 其他策略之無效時間會併入摘要而不報錯; 沒有任何策略者以未給計
+    each(size(ranges) > 0 ? ranges : [{}], (v) => {
+        if (!isestr(v.timeOhlcStart)) {
+            throw new Error(`invalid timeOhlcStart: must be a non-empty string`)
+        }
+        if (!isestr(v.timeOhlcEnd)) {
+            throw new Error(`invalid timeOhlcEnd: must be a non-empty string`)
+        }
+        if (withSummary) {
+            chkTimeRange(v.timeOhlcStart, v.timeOhlcEnd)
+        }
+    })
 
-    //check
-    if (!isestr(timeOhlcStart)) {
-        throw new Error(`invalid timeOhlcStart`)
-    }
-    if (!isestr(timeOhlcEnd)) {
-        throw new Error(`invalid timeOhlcEnd`)
-    }
+    //timeOhlcStart, timeOhlcEnd, 各策略ohlc起訖時間皆相同, 取最後一個策略者來使用
+    let { timeOhlcStart, timeOhlcEnd } = last(ranges)
 
     //summary
     let summary = {

@@ -2,7 +2,15 @@
 
 本檔記當前已開發功能之最新狀態:各功能做到哪裡、對應之規則帳本條目與測試檔、已知缺口與待辦、最近一次驗證或發布之版本.規則帳本(`sgud/rule/rulebook.md`)為藍圖,本檔為現況,兩者比對即知尚未做到者.只記現況,不寫過程(過程寫入 `sgud/exp/experience.md`).
 
-- 最近一次驗證:方向、條件、布林選項、寫入目標、輸出內容之序列化、報告、摘要所需之 `settings` 欄、略過策略之告知與函數層數字參數之檢測(R-COND、R-BOOL、R-OUT、R-NUM-06、07;以 1.1.88 為底,未發布):只跑受影響之測試檔,皆 0 失敗(全套未跑);對 1.1.88 之 src:`cmpOutputs` 150 案、21000 項 0 處不同,`fuzzFastSession --valid` 3 組種子共 8,000 個 session、75,941 次評估 0 不同,寫檔入口之輸出檔逐位元組相同(執行時間欄與報告內嵌之訂單表、績效卡片腳本除外,該兩腳本對一般資料產出之頁面內容相同),`runStrategies` 之回傳除新增之 `skipped` 外相同.前一次:R-FAST-02 快速評估之評估期加速(Gitea #310;以 1.1.73 為底之效能案;含審計後之修正:無效欄停讀、`unit` 兩次判型、`conds` 有洞走逐棒判斷;續輪:快取上限改計每個遮罩之固定開銷),全套 219 通過(1.1.73 之 209 + 新增 10),新測試單獨連跑 10 次皆綠,上限相關變異 6 項全殺,續輪後重跑既有對拍工具 0 處不同、隨機對拍 3 組種子與 4 組上限值各 2,000 個 session 皆 0 不同.以下為前一輪(上限只計資料位元組時)之驗證:新提出之原稿測試於 1.1.73 之 `src` 只有 S5 紅,既有對拍工具 150 案、21000 項 0 處不同,隨機對拍(`test/tools/fuzzFastSession.mjs`)三組種子各 8,000 個 session 及縮小遮罩上限 5 組各 5,000 個 session 皆 0 不同,變異 40 項 37 殺、3 項等價或只影響速度,`npm pack`(複本建置,repo 之 `dist` 未重建)於乾淨目錄 `--offline` 安裝(解析守門)匯出 16 鍵.提出端另回報:使用端之求解輪次以同一亂數種子對照,各輪雜湊與策略檔逐位相同(本套件未重跑).前一次:第 866/855 項續 bt866b(R-SIG-01 移除不用之 `ott` 參數、R-OTT-04 `buildOtt`;與上一輪一併未發布),全套 209 通過(上一輪 182 + 新增 27),變異 28 項 27 殺、1 項等價,台北 `ott` 對上一輪定稿 7 主機 × 3000 輸入 × 22 欄 0 差,對拍工具 150 案 0 處不同,外審 sol 11 條(屬實者已處置或列需裁示),`dist` 已重建、發布包於乾淨目錄(解析守門)驗匯出,未發布.前一次:以 1.1.70 為底之第 866 項併第 855 項(R-DATE-03、R-OTT;wsemi 1.9.98),全套 182 通過(基準 170 + 新增 12;連跑 5 次皆綠;變異 31 項全殺),對拍工具對改前 src 0 處不同(150 案、21000 項),`ott` 新舊對拍 6000 輸入 × 19 欄於 Asia/Taipei 主機 0 差(UTC 主機只差 `offsetName`,待裁示),外審兩輪(neon、sol)之屬實者已處置或記限制,`dist` 已重建、發布包於乾淨目錄(解析守門)驗匯出 16 個,未發布.前一次:以 1.1.69 為底之 R-DATE 一案(wsemi 1.9.97),全套 170 通過.更早(版本序列較早):以 1.1.42 為底之擴充(Gitea #181:每根時長與時間口徑 R-BT;追加:`settings` 數值欄收數字字串並轉型 R-NUM 與 `buildBaseUnitNotional` 回傳 `unit` R-BU-06),全套 157 通過(基準 93 + R-BT 新增 39 + R-NUM 與 R-BU-06 新增 25;wsemi 1.9.66),對拍工具 0 處不同(150 案、21000 項,含「待測版給數字字串 vs 基準版給數字」),未發布(發布由維運端執行).前一次:以 1.1.39 為底之擴充(Gitea #171),全套 93 通過.
+## 最近一次驗證(2026-12-26;晚於 1.1.89)
+
+- 範圍:最後一次外審之處置:K 線時間之混用與夾有無效時間者、持倉累計換寫法後逐位相同、`buildKLinesTpSl` 之檢查先後、輸出路徑只解析一次與尚不存在之同一檔、快速評估之 `key`、標準差為 0 之夏普值卡片、`ordersFromBars` 之非正數進場價(R-DATE-05、R-BAR-01、R-COND-01、R-OUT-01、R-OUT-08、R-MISS-02).
+- 全套 30 檔 381 案通過、0 失敗、0 略過;新增與改寫之斷言對改前之 `src` 有 15 案轉紅,逐點改回 22 項皆轉紅.
+- 有效輸入對改前逐位相同:各入口之回傳與寫出之檔案 616 組(真實之 1 小時 K 線 1,074 根,取自兩段期間共約 46 日,4 種時間寫法;合成之 1 小時 K 線 1 年 8,760 根,2 種寫法;訂單 9,632 筆;報告內嵌之績效卡片腳本與執行時間欄除外),`cmpOutputs` 150 案 21,000 項,`fuzzFastSession --valid` 1,000 個 session 9,349 次評估.
+- 耗時(10 萬根 K 線之次序檢查,中位):同一寫法 4.7 → 5.2 ms,逐根交替時差寫法 407 → 390 ms;夾有無效時間者因須另走一趟而由 2.8 ms 增為約 131 ms(只有含無效時間之資料).摘要 300 單 0.13 → 0.13 ms(精簡版)、0.81 → 0.81 ms(完整版).
+- 未做:下游套件之測試(只讀碼確認不受影響)、`dist` 重建、以真瀏覽器開啟報告(報告頁以替身執行內嵌腳本)、滿一年之真實行情對拍.
+
+- 較早之驗證紀錄已移至 `sgud/state/state_rounds_20261226.md`(只搬移、未改寫;需要某輪之細節時以關鍵字 Grep 該檔).
 
 ## 快速評估之評估期加速(R-FAST-02)
 
@@ -17,12 +25,15 @@
 | `'open'` 持倉天數以 wsemi `getDayDiff + 1` 計(O(1)) | R-DATE-01 | 已做 | `unit-calcOrdersRatio.test.mjs`、`unit-parseBarTime.test.mjs` | 耗時不隨持倉長度(實測 2000 單:持倉 0~29 日 84.5 ms → 126.7 ms、0~399 日 286.1 ms → 123.3 ms;短持倉較慢係 `ott(字串)` 每次約 27.7 µs,改前 11.8 µs) |
 | `nowTpeStr`、`nowTpeStrp` 用 wsemi `genClockTZ` | R-DATE-02 | 已做 | `unit-ott.test.mjs` | 無 |
 | 時間標籤之差(`calcBtDays`、`'span'` 之 `dayHold`、`closeAndSummaryOrders` 區間檢查)用 wsemi `getTimeDiff` | R-DATE-03 | 已做;台北午夜不存在之 20 日(1937-10-01 與 1946~1961、1974、1975、1979 之日光節約起始)偏 1 日或少 1 小時之缺陷修正;不經 `ott` | `unit-parseBarTime.test.mjs`、`unit-timeBasis.test.mjs` | 無(不用之 `ott` 參數已移除,見 R-SIG-01) |
+| 回測起訖時間之檢測(五站:`calcSummary`、`calcOrdersSummary`、`runStrategies`、`genReport`、`closeAndSummaryOrders`) | R-DATE-04 | 已做(晚於 1.1.89):無效或一帶一不帶時差即拒收,先於改寫訂單與讀寫檔;`runStrategies` 逐一檢各策略者 | `unit-calcSummary.test.mjs`、`unit-calcOrdersSummary.test.mjs`、`unit-genReport.test.mjs`、`unit-runStrategies.test.mjs`、`unit-runStrategy.test.mjs`、`unit-timeBasis.test.mjs` | 起訖顛倒者不檢(`btDays` 為負);`calcOrdersSummarySimple` 之無效時間仍得 `NaN` |
+| 時間之先後、相同與否與對應依時刻判斷(`cmpBarTime` 與其上之四個內部函數) | R-DATE-05 | 已做(晚於 1.1.89):訂單排序、K 線之略過、持倉累計、因子序列與進場時間對應 K 線、`maxExitTime`、盈虧圖、推得之起訖 | `unit-timeForm.test.mjs` 10 案、`unit-parseBarTime.test.mjs` 21 案、`unit-genReport.test.mjs`、`unit-renderHtml.test.mjs` | 一方帶時差而另一方不帶者無從得知時刻:對應時視為不同,先後依字串(K 線陣列自身混用者拒收);讀取數據之套件以字串比較不帶時差之起訖與檔內之時間,檔內帶時差者之起訖兩端可差若干根;K 線中段之 `time` 無效而恰為出場棒時,`runStrategy` 與快速評估之結單與 `timeEnd` 可不一致(該列資料本身無效;另案,見回饋 #32) |
+| K 線之時間須嚴格遞增,且全部帶或全部不帶時差(`chkOhlcTime`,五站) | R-BAR-01 | 已做(晚於 1.1.89):重複、倒序或混用即拒收,其間夾有無效時間者不因此漏檢;`buildKLinesTpSl` 於 `opt.tps`、`opt.modes` 為空陣列時亦檢 | `unit-parseBarTime.test.mjs`、`unit-timeForm.test.mjs`、`unit-buildKLinesTpSl.test.mjs`、`unit-calcOrders.test.mjs`、`unit-genKLinesTpSl.test.mjs`、`unit-buildStrategyFastSession.test.mjs`、`unit-runStrategy.test.mjs` | 非有效時間字串之 `time` 不參與兩者之判定;快取檔只於建立時檢,載入時不檢(以先前版本對混用之 K 線所建者須重建) |
 
 ## 移除不用之 ott 參數(R-SIG,bt866b)
 
 | 功能 | 規則 | 現況 | 測試 | 已知缺口與待辦 |
 |---|---|---|---|---|
-| `calcOrdersSummary`、`calcOrdersSummarySimple`、`buildStrategyFastSession`、`calcBtDays`、`calcDayHoldSpan` 移除 `ott` 參數,舊呼叫以固定訊息 throw | R-SIG-01 | 已做(未發布) | `unit-calcOrdersSummary.test.mjs`、`unit-calcOrdersSummarySimple.test.mjs`、`unit-buildStrategyFastSession.test.mjs`、`unit-parseBarTime.test.mjs`;對拍工具 | 下游之呼叫站(策略套件之快速評估與掃描、求解套件之測試)改簽章由主控下一波派;`uIni` 之判準見 R-NUM-06;內部 `calcBtDays`、`calcDayHoldSpan` 只拒舊簽章,新簽章之其他無效值回 `NaN`(與裁示文字「其他不合型別者亦拒」之衝突列需裁示) |
+| `calcOrdersSummary`、`calcOrdersSummarySimple`、`buildStrategyFastSession`、`calcBtDays`、`calcDayHoldSpan` 移除 `ott` 參數,舊呼叫以固定訊息 throw | R-SIG-01 | 已做(晚於 1.1.89) | `unit-calcOrdersSummary.test.mjs`、`unit-calcOrdersSummarySimple.test.mjs`、`unit-buildStrategyFastSession.test.mjs`、`unit-parseBarTime.test.mjs`;對拍工具 | 下游之呼叫站(策略套件之快速評估與掃描、求解套件之測試)改簽章由主控下一波派;`uIni` 之判準見 R-NUM-06;內部 `calcBtDays`、`calcDayHoldSpan` 只拒舊簽章,新簽章之其他無效值回 `NaN`(與裁示文字「其他不合型別者亦拒」之衝突列需裁示) |
 
 ## 時區時間函數 ott(R-OTT,第 855 項)
 
@@ -31,7 +42,7 @@
 | 輸入之解讀與主機時區無關(帶時差依其時刻、不帶為台北牆鐘、其餘無效) | R-OTT-01 | 已做 | `unit-ott.test.mjs`(7 個主機時區) | 不收 `'YYYY-MM-DD HH:mm:ss'` 等寫法(依 wsemi 時間判斷函數) |
 | 回傳之 dayjs 物件之 `format`、`valueOf`、`toDate`、`utc` 與兩個 `ott` 物件之間之 `diff`(含月、年)不受主機時區影響 | R-OTT-02 | 已做(含主機之空窗、整日跳過、倫敦一類主機、地方平時含秒;外審後不再固定 `$localOffset`) | 同上;新舊對拍;9 主機時區之跨主機比較 | 其後之 `add`、`subtract`、`startOf`、`clone` 依 dayjs:沿用原物件之偏移(1979 年以前跨台北切換者不符);跨主機切換之時、分、秒加減與落入主機空窗者偏移(隨機 4000 案中各 DST 主機 1~28 案);月、季、年之 `diff` 錨點落入主機空窗者偏;`diff` 之對象 utc 模式不同時依主機時區;00xx 年之月年加減、`set`、`startOf` 對映 19xx;`offsetName()` 為主機時區之名稱(UTC 主機與改前不同;主控裁示維持並已寫明) |
 | 唯一實作(收斂) | R-OTT-03 | 本套件已做;下游之求解、交易所串接套件之同碼複本改引用本檔待次波 | — | 策略套件之 `makeOtt`、binance 資料下載套件之各檔本地 `ott` 改用 `buildOtt` 由主控下一波派 |
-| 指定時區之工廠 `buildOtt(timeZone)`(`ott` 即 `buildOtt('Asia/Taipei')`) | R-OTT-04 | 已做(未發布);時區無效即 throw;偏移 0 回 UTC 模式物件 | `unit-ott.test.mjs`〈buildOtt〉23 案(紐約、倫敦、Lord Howe × 7 主機) | 非台北目標之衍生運算限制(沿用原偏移、月之 `diff` 錨點、UTC 模式與偏移模式之間之 `diff` 隨主機)已寫於 JSDoc、README;`offsetName()` 為主機時區之名稱 |
+| 指定時區之工廠 `buildOtt(timeZone)`(`ott` 即 `buildOtt('Asia/Taipei')`) | R-OTT-04 | 已做(晚於 1.1.89);時區無效即 throw;偏移 0 回 UTC 模式物件 | `unit-ott.test.mjs`〈buildOtt〉23 案(紐約、倫敦、Lord Howe × 7 主機) | 非台北目標之衍生運算限制(沿用原偏移、月之 `diff` 錨點、UTC 模式與偏移模式之間之 `diff` 隨主機)已寫於 JSDoc、README;`offsetName()` 為主機時區之名稱 |
 
 ## 每根時長與時間口徑(R-BT)
 
@@ -55,22 +66,36 @@
 | 各入口一致:`runStrategy`、快速評估 `evaluate`、`runStrategies`、`runStrategiesAndBacktest` | R-NUM-02 | 已做:同一檢測函數;先於讀取數據與任何進場(`runStrategiesAndBacktest` 先讀取數據再檢測,不寫檔);`settings.unit` 給了時 `uTrade` 不檢 | 同上;對拍工具 | `runStrategiesAndBacktest` 之檢測可前置於讀取數據(目前只在 `runStrategies` 內預檢,提案已載明,另案) |
 | 快速評估之 `tp`、`sl` 與預設 | R-NUM-03 | 已做:`input.tp`、`input.sl`、`opt.tpsls` 同判準並於作鍵與建表前轉型;`settings.uIni`、`uTrade`、`rFee` 未給(含 `null`)取預設 | 同上 | `evaluate` 不使用 `settings.rTakeProfit`、`rStopLoss`(以 `input.tp`、`sl` 為準),故不檢 |
 | `runStrategies` 之本金以轉換值累加 | R-NUM-04 | 已做:`uIni` 為數字字串者不再被靜默略過;未給者以 1000 計入(未發布) | 同上;`unit-runStrategies.test.mjs` | 無(`settings` 之給與未給以 wsemi `iseobj` 判定,與 `runStrategy` 相同) |
-| 計算摘要所需之欄不可未給 | R-NUM-07 | 已做(未發布):`settings` 有給而缺 `uTrade`、`rTakeProfit`、`rStopLoss`、`rFee` 者於計算摘要前拒收(`runStrategy` 另含 `uIni`);不計算摘要者不檢,不結算訂單者只須 `uIni`、`uTrade` | `unit-parseSettings.test.mjs` | `withSummary` 為 `false` 時未給之欄仍以 `undefined` 運算,訂單之對應欄為 `undefined` 或 `NaN` |
-| 函數層之數字參數(17 站) | R-NUM-06 | 已做(未發布):與 `settings` 同一判準,數字字串轉為 Number,無效(含 `Infinity`)即拒收 | `unit-parseNumArgs.test.mjs` 8 案 | 無 |
+| 計算摘要所需之欄不可未給 | R-NUM-07 | 已做(晚於 1.1.89):`settings` 有給而缺 `uTrade`、`rTakeProfit`、`rStopLoss`、`rFee` 者於計算摘要前拒收(`runStrategy` 另含 `uIni`);不計算摘要者不檢,不結算訂單者只須 `uIni`、`uTrade` | `unit-parseSettings.test.mjs` | `withSummary` 為 `false` 時未給之欄仍以 `undefined` 運算,訂單之對應欄為 `undefined` 或 `NaN` |
+| 函數層之數字參數(17 站) | R-NUM-06 | 已做(晚於 1.1.89):與 `settings` 同一判準,數字字串轉為 Number,無效(含 `Infinity`)即拒收 | `unit-parseNumArgs.test.mjs` 8 案 | 無 |
 
 ## 方向、條件、布林選項、寫入目標與報告(R-COND、R-BOOL、R-OUT)
 
 | 功能 | 規則 | 現況 | 測試 | 已知缺口與待辦 |
 |---|---|---|---|---|
-| `mode`、`sym`、`th` 之檢測(`src/parseCond.mjs`,不入聚合入口) | R-COND-01 | 已做(未發布):各入口一致,`runStrategies` 於執行任何策略之前先檢 | `unit-parseCond.test.mjs` 11 案 | `opr` 非 `'and'`、`'or'` 者(如 `'OR'`)仍當作 `'and'` |
-| 執行失敗而略過之策略列於回傳之 `skipped` | R-COND-04 | 已做(未發布):`runStrategies` 與 `runStrategiesAndBacktest`;`message` 為固定訊息 | `unit-runStrategies.test.mjs` 6 案、`unit-runStrategiesAndBacktest.test.mjs` 6 案 | 原始錯誤須以 `runStrategy` 單獨執行取得 |
-| 外部值作鍵之查表只認自有鍵 | R-COND-02 | 已做(未發布) | 同上 | `parseBarTime` 仍會讀到繼承之 `intervalSec`、`timeBasis` |
-| `ordersFromBars` 之 `maxExitTime` 與快取檔之形狀 | R-COND-03 | 已做(未發布) | `unit-loadKLinesTpSl.test.mjs` | `mode`、`tpsl` 有效而快取未建該組合者,訂單全為未平倉而無提示 |
-| 布林選項只認布林(14 站) | R-BOOL-01 | 已做(未發布) | `unit-optBool.test.mjs` 14 案 | `opt` 為類別實例時六個入口之布林選項靜默用預設(`write*` 會寫出檔案;已載明於 README) |
-| 寫入目標之檢查與寫檔失敗之回報(`src/writeOutput.mjs`,不入聚合入口) | R-OUT-01、02 | 已做(未發布) | `unit-writeOutput.test.mjs` 12 案;`unit-closeAndSummaryOrders.test.mjs`、`unit-buildKLinesTpSl.test.mjs` 之先後案 | 訂單、摘要、報告三檔依序寫出,其一寫檔失敗時先寫出者不移除;Windows 上目標檔被其他程式開啟時視為失敗,已算出之結果不回傳 |
-| 報告範本單趟代入與跳脫 | R-OUT-03 | 已做(未發布) | `unit-genReportCore.test.mjs` 4 案 | 無 |
-| 輸出內容無法序列化時以固定訊息拒收且不寫出任何檔案 | R-OUT-04 | 已做(未發布) | `unit-writeOutput.test.mjs` | 無 |
-| 報告頁之訂單表、績效卡片與時間軸提示文字內,文字以純文字顯示 | R-OUT-05 | 已做(未發布) | `unit-renderHtml.test.mjs` 8 案(不開瀏覽器) | `renderOrdersTable` 之 `opt.columns` 短於預設 14 欄時其後仍顯示預設各欄 |
+| `mode`、`sym`、`th`、`opr`、條件之 `key` 之檢測(`src/parseCond.mjs`,不入聚合入口) | R-COND-01 | 已做(晚於 1.1.89):各入口一致(快速評估之 `key` 亦須為非空字串),含 `calcOrders`、`closeAndSummaryOrders` 之訂單 `mode`;`runStrategies` 於執行任何策略之前先檢 | `unit-parseCond.test.mjs` 14 案、`unit-calcOrders.test.mjs`、`unit-closeAndSummaryOrders.test.mjs` | 無 |
+| 執行失敗而略過之策略列於回傳之 `skipped` | R-COND-04 | 已做(晚於 1.1.89):`runStrategies` 與 `runStrategiesAndBacktest`;`message` 為固定訊息 | `unit-runStrategies.test.mjs` 8 案、`unit-runStrategiesAndBacktest.test.mjs` 6 案 | 原始錯誤須以 `runStrategy` 單獨執行取得(如 K 線倒序、`Close` 非正數者只見 `can not run strategy`) |
+| 外部值作鍵之查表只認自有鍵 | R-COND-02 | 已做(晚於 1.1.89) | 同上 | 選項之自有鍵見 R-OPT-03 |
+| `ordersFromBars` 之 `maxExitTime` 與快取檔之形狀 | R-COND-03 | 已做(晚於 1.1.89) | `unit-loadKLinesTpSl.test.mjs` | 無(快取未建之組合見 R-KL-02) |
+| 布林選項只認布林(14 站) | R-BOOL-01 | 已做(晚於 1.1.89) | `unit-optBool.test.mjs` 14 案 | `opt` 為類別實例時六個入口之布林選項靜默用預設(`write*` 會寫出檔案;已載明於 README) |
+| 寫入目標之檢查與寫檔失敗之回報(`src/writeOutput.mjs`,不入聚合入口);寫入目標即為本次讀入之檔(數據檔、`fpOrders`、報告模板)者拒收 | R-OUT-01、02 | 已做(晚於 1.1.89):全部寫檔入口,以解析後之絕對路徑與檔案身分判斷(檔案尚不存在者以上層資料夾之身分與檔名);輸出路徑於檢查時解析一次,檢查與寫入用同一份 | `unit-writeOutput.test.mjs` 21 案;`unit-genReport.test.mjs`;`unit-closeAndSummaryOrders.test.mjs`、`unit-buildKLinesTpSl.test.mjs` 之先後案 | 訂單、摘要、報告三檔依序寫出,其一寫檔失敗時先寫出者不移除;Windows 上目標檔被其他程式開啟時視為失敗,已算出之結果不回傳;寫入與清除暫存檔皆失敗者可能留下暫存檔;檔案系統不提供檔案身分者只憑路徑判斷;`fdOhlc`、`fdParam` 為相對路徑者,讀取數據時仍依當時之工作目錄;`fdTest` 即為數據資料夾而其內沒有同名之檔者照常寫出,寫出之 `orders.json`、`summary.json` 於下次執行時會被當作數據檔(屆時拒收);`buildKLinesTpSl` 之 `fpJson` 為數據資料夾內本次未讀之他檔者不拒 |
+| 報告範本單趟代入與跳脫 | R-OUT-03 | 已做(晚於 1.1.89) | `unit-genReportCore.test.mjs` 4 案 | 無 |
+| 輸出內容無法序列化時以固定訊息拒收且不寫出任何檔案 | R-OUT-04 | 已做(晚於 1.1.89) | `unit-writeOutput.test.mjs` | 無 |
+| 報告頁之訂單表、績效卡片與時間軸提示文字內,文字以純文字顯示 | R-OUT-05 | 已做(晚於 1.1.89) | `unit-renderHtml.test.mjs` 15 案(不開瀏覽器) | 無 |
+| 零筆訂單之報告可完整呈現(盈虧圖顯示「沒有訂單」、訂單表只有表頭、時間軸為空);沒有已結算訂單者最終資金顯示初始資金、淨盈虧顯示 0,報酬率、年化、最大回撤率、勝率與夏普值顯示「無」;日報酬之標準差為 0 者之夏普值亦顯示「無」 | R-OUT-08 | 已做(晚於 1.1.89) | 同上;零筆、未平倉與一般訂單之報告曾於較早一輪以無頭瀏覽器開啟驗過(圖表套件為相近版本,非範本所指定者),其後之顯示改動只以替身執行內嵌腳本 | `genReport` 所讀之 `orders.json` 仍須為非空陣列;摘要物件與 `summary.json` 之值不變(沒有已結算訂單時,`rWin` 為 `'%'`、年化可能為負值);3 筆以上而日報酬全部相同者,標準差可因浮點誤差而不為 0,摘要之 `rSharpe` 成為 10 或 -10,卡片照其值顯示(回饋 #33) |
+| 訂單表之 `opt.columns` 以所給者為準 | R-OUT-06 | 已做(晚於 1.1.89) | 同上 | 無 |
+| 報告頁之第三方套件指定版本 | R-OUT-07 | 已做(晚於 1.1.89):套件庫網址皆寫到修訂版號 | 同上 | `cdn.tailwindcss.com` 未指定版本(指定版本之網址尚未以網路驗證);自有套件之網址依慣例不指定 |
+
+## 缺值、止盈止損快取與選項之讀取(R-MISS、R-KL、R-OPT-03)
+
+| 功能 | 規則 | 現況 | 測試 | 已知缺口與待辦 |
+|---|---|---|---|---|
+| 指標值為缺值者該條件不成立;`runStrategy` 與快速評估一致 | R-MISS-01 | 已做(晚於 1.1.89):單一取值函數 `src/toNum.mjs`(不入聚合入口) | `unit-missingValues.test.mjs` 15 案;對拍工具(有效資料 0 處不同) | 布林、`Infinity` 與非十進位寫法之字串亦為缺值(先前可使條件成立),README〈Breaking changes〉已載;同一條件序列有重複時間點者,兩入口皆只計一次並取最後一筆 |
+| K 線之缺值不產生成交;進場價為 0 或負值者拒收 | R-MISS-02 | 已做(晚於 1.1.89):`Close`、`High`、`Low` 與訂單之三個價格欄;`calcOrders`(含經 `runStrategy`、`closeAndSummaryOrders`)與快速評估以同一訊息拒收非正數之 `priceStart`;`ordersFromBars` 對快取之 `close` 為 0 或負值者維持為未結 | 同上;`unit-calcOrders.test.mjs`、`unit-buildStrategyFastSession.test.mjs`、`unit-loadKLinesTpSl.test.mjs` | `ordersFromBars` 給 `opt.unit` 時,非正數之進場價無從計算名義而 throw; 訂單之 `uProfitOrLoss`、`uEquity`、`uTrade` 等金額欄為缺值或數字字串時不檢,摘要可失真(如 `calcSummary` 對字串之 `uProfitOrLoss` 以字串相接累計);`runStrategy` 對 `Close` 為數字字串之 K 線,訂單之 `priceStart` 仍為原字串(快速評估為數字),損益相同 |
+| 快取之起點晚於終點者拒收 | R-KL-01 | 已做(晚於 1.1.89) | `unit-buildKLinesTpSl.test.mjs` 9 案 | 無 |
+| 快取沒有之方向與止盈止損組合者拒收 | R-KL-02 | 已做(晚於 1.1.89);README 已註明候選須限於 `meta.modes` 與 `meta.tps` | `unit-loadKLinesTpSl.test.mjs` 14 案 | 以先前版本對含缺值之 K 線所建之快取,其內容仍含假觸發,須重建 |
+| 快取之 `win` 不為 1、0、-1 者拒收 | R-KL-03 | 已做(晚於 1.1.89) | 同上 | 只檢所取用之進場時間與組合,不整檔檢測 |
+| `genReport`、`buildStrategyFastSession` 之選項只認自有鍵 | R-OPT-03 | 已做(晚於 1.1.89) | `unit-genReport.test.mjs`、`unit-buildStrategyFastSession.test.mjs` | 其他入口之 `parseBarTime`、`parseSettingsNum` 與 `calcBaseUnitQuantity`、`buildBaseUnitNotional` 仍會讀到繼承之鍵 |
 
 ## 依基礎單位定每單名義(Gitea #171)
 

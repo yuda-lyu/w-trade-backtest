@@ -2,8 +2,7 @@ import ot from 'dayjs'
 import utc from 'dayjs/plugin/utc.js'
 import timezone from 'dayjs/plugin/timezone.js'
 import isDate from 'wsemi/src/isDate.mjs'
-import istimeTZ from 'wsemi/src/istimeTZ.mjs'
-import istimemsTZ from 'wsemi/src/istimemsTZ.mjs'
+import timeTZ2ms from 'wsemi/src/timeTZ2ms.mjs'
 import time2msTZ from 'wsemi/src/time2msTZ.mjs'
 import datems2strTZ from 'wsemi/src/datems2strTZ.mjs'
 import getDayOfWeek from 'wsemi/src/getDayOfWeek.mjs'
@@ -35,10 +34,11 @@ let toInstant = (input, tz) => {
 
     //字串: 帶時差者依其所示之時刻, 不帶時差者為目標時區之牆鐘時刻(日、秒、毫秒時間), 其餘無效
     if (typeof input === 'string') {
-        if (istimeTZ(input) || istimemsTZ(input)) {
-            return Date.parse(input)
+        let ms = timeTZ2ms(input) //非帶時差之秒或毫秒時間者為null
+        if (ms !== null) {
+            return ms
         }
-        let ms = time2msTZ(input, tz) //disambiguation為預設之'compatible': 空窗以空窗前之偏移解讀(往後推移空窗之長度), 重疊取較早之時刻
+        ms = time2msTZ(input, tz) //disambiguation為預設之'compatible': 空窗以空窗前之偏移解讀(往後推移空窗之長度), 重疊取較早之時刻
         return ms === null ? NaN : ms
     }
 
@@ -84,7 +84,7 @@ let build = (t, tz) => {
     let sec = Number(m[6])
     let msec = Number(m[7])
     let off = (m[8] === '+' ? 1 : -1) * (Number(m[9]) * 60 + Number(m[10]))
-    let tm = Date.parse(s) //時刻取整至毫秒(同字串)
+    let tm = timeTZ2ms(s) //時刻取整至毫秒(同字串)
 
     //偏移為0(如UTC、Europe/London之冬令): dayjs之偏移物件不收0(utc外掛之utcOffset(0)改為UTC模式, 且startOf以$offset之真假取牆鐘), 同dayjs timezone外掛回傳UTC模式之物件; 其欄位取自UTC, 不受主機時區影響
     if (off === 0) {

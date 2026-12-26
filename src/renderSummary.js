@@ -39,12 +39,33 @@ let renderSummary = (ele, summary) => {
     let ot = window.dayjs
 
     if (!w.isEle(ele)) {
-        throw new Error(`invalid ele`)
+        throw new Error(`invalid ele: must be an element`)
     }
 
     let cards = []
 
-    let isProfit = summary.uEquityFinal >= summary.uIni
+    //uEquityFinal, 最終資金, 沒有任何已結算訂單時摘要之值為空字串, 資金即為初始資金
+    let uEquityFinal = summary.numTradeFin === 0 ? summary.uIni : summary.uEquityFinal
+
+    //NA, 無從計算者所顯示之文字
+    let NA = '無'
+
+    //rFin, 依已結算訂單計算之比率, 沒有任何已結算訂單時無從計算(摘要之值為空字串、'%'或以最終權益為0計得之負值)
+    let rFin = (v) => summary.numTradeFin === 0 ? NA : v
+
+    //rYear, 年化之比率, 回測天數為0時亦無從計算(摘要之值為0.00%)
+    let rYear = (v) => summary.btDays === 0 ? NA : rFin(v)
+
+    //rMax, 最大值之比率, 沒有回撤或沒有持倉者摘要之值為空字串, 其金額為0而比率即為0.00%
+    let rMax = (v) => v === '' ? '0.00%' : v
+
+    //noStd, 日報酬是否沒有標準差: 只有1筆已結算訂單, 或標準差為0; 後者摘要之夏普值為0, 平均恰為0者亦為0, 而全勝或全敗者平均為0時各筆皆為0, 故全勝或全敗而夏普值為0者標準差必為0
+    let noStd = summary.numTradeFin === 1 || (summary.rSharpe === 0 && (summary.rWin === '100.00%' || summary.rWin === '0.00%'))
+
+    //rSharpe, 夏普值, 沒有標準差時無從計算(摘要之值為0)
+    let rSharpe = noStd ? NA : rFin(w.dig(summary.rSharpe, 2))
+
+    let isProfit = uEquityFinal >= summary.uIni
 
     let profitColor = isProfit ? 'text-green-600' : 'text-red-600'
     let profitBg = isProfit ? 'bg-green-100' : 'bg-red-100'
@@ -63,9 +84,9 @@ let renderSummary = (ele, summary) => {
         iconColor: profitColor,
         iconBg: profitBg,
         title: '總報酬率',
-        main: `${summary.rCumuProfitOrLossFinal}`,
+        main: `${rFin(summary.rCumuProfitOrLossFinal)}`,
         mainColor: profitColor,
-        sub: `年化報酬率: ${summary.rCumuProfitOrLossFinalNormYear}`,
+        sub: `年化報酬率: ${rYear(summary.rCumuProfitOrLossFinalNormYear)}`,
     }))
 
     //總等效報酬率
@@ -74,9 +95,9 @@ let renderSummary = (ele, summary) => {
         iconColor: profitColor,
         iconBg: profitBg,
         title: '總等效報酬率',
-        main: `${summary.rEquivalentCumuProfitOrLossFinal}`,
+        main: `${rFin(summary.rEquivalentCumuProfitOrLossFinal)}`,
         mainColor: profitColor,
-        sub: `等效年化報酬率: ${summary.rEquivalentCumuProfitOrLossFinalNormYear}`,
+        sub: `等效年化報酬率: ${rYear(summary.rEquivalentCumuProfitOrLossFinalNormYear)}`,
     }))
 
     //最終資金
@@ -85,9 +106,9 @@ let renderSummary = (ele, summary) => {
         iconColor: profitColor,
         iconBg: profitBg,
         title: '最終資金',
-        main: `${w.dig(summary.uEquityFinal, 2)} USDT`,
+        main: `${w.dig(uEquityFinal, 2)} USDT`,
         mainColor: profitColor,
-        sub: `淨盈虧: ${w.dig(summary.uEquityFinal - summary.uIni, 2)} USDT`,
+        sub: `淨盈虧: ${w.dig(uEquityFinal - summary.uIni, 2)} USDT`,
     }))
 
     //初始資金
@@ -118,9 +139,9 @@ let renderSummary = (ele, summary) => {
         iconColor: 'text-red-600',
         iconBg: 'bg-red-100',
         title: '最大回撤率',
-        main: `${summary.rDrawdownMax}`,
+        main: `${rFin(rMax(summary.rDrawdownMax))}`,
         mainColor: 'text-red-500',
-        sub: `等效最大回徹率: ${summary.rEquivalentDrawdownMax}`,
+        sub: `等效最大回撤率: ${rFin(summary.rEquivalentDrawdownMax)}`,
     }))
 
     //最大持倉筆數
@@ -142,7 +163,7 @@ let renderSummary = (ele, summary) => {
         title: '最大持倉',
         main: `${w.dig(summary.uTradeAllMax, 2)} USDT`,
         mainColor: 'text-gray-900',
-        sub: `佔本金: ${summary.rTradeAllMax}`,
+        sub: `佔本金: ${rMax(summary.rTradeAllMax)}`,
     }))
 
     //總交易次數
@@ -162,7 +183,7 @@ let renderSummary = (ele, summary) => {
         iconColor: 'text-indigo-600',
         iconBg: 'bg-indigo-100',
         title: '勝率',
-        main: `${summary.rWin}`,
+        main: `${rFin(summary.rWin)}`,
         mainColor: 'text-gray-900',
         sub: '',
     }))
@@ -173,7 +194,7 @@ let renderSummary = (ele, summary) => {
         iconColor: 'text-emerald-600',
         iconBg: 'bg-emerald-100',
         title: '夏普值',
-        main: w.dig(summary.rSharpe, 2),
+        main: rSharpe,
         mainColor: 'text-emerald-700',
         sub: '風險調整後報酬',
     }))

@@ -9,10 +9,10 @@ let renderOrdersTable = (ele, orders, opt = {}) => {
     let esc = (v) => _.escape(`${v}`)
 
     if (!w.isEle(ele)) {
-        throw new Error(`invalid ele`)
+        throw new Error(`invalid ele: must be an element`)
     }
-    if (!w.isearr(orders)) {
-        throw new Error(`invalid orders`)
+    if (!w.isarr(orders)) {
+        throw new Error(`invalid orders: must be an array`)
     }
 
     orders = _.map(orders, (o, k) => {
@@ -68,6 +68,10 @@ let renderOrdersTable = (ele, orders, opt = {}) => {
     }
 
     let cfg = _.merge({}, optDef, opt)
+
+    //columns, 以所給之陣列為準(merge逐索引合併陣列, 所給者較短時其後仍為預設各欄), 未給或非陣列者用預設
+    let columns = _.get(opt, 'columns')
+    cfg.columns = _.isArray(columns) ? columns : optDef.columns
 
     let hHead = _.map(cfg.columns, key => {
         //columnTranslations為HTML(可含<br>), 未對應者顯示欄名本身

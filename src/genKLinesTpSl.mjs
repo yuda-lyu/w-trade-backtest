@@ -1,5 +1,7 @@
 import getOptReader from 'wsemi/src/getOptReader.mjs'
+import { chkOhlcTime } from './barTime.mjs'
 import { parseNumReq, readNumOpt } from './parseSettings.mjs'
+import toNum from './toNum.mjs'
 
 
 /**
@@ -7,13 +9,15 @@ import { parseNumReq, readNumOpt } from './parseSettings.mjs'
  *
  * 以各根K線收盤價為進場價，往後逐根K線掃描first-touch，long以Low<=進場價*(1-sl)判止損、High>=進場價*(1+tp)判止盈
  * short以High>=進場價*(1+sl)判止損、Low<=進場價*(1-tp)判止盈，同根同時觸發時皆先判止損
+ * High或Low為缺值(null、undefined、空字串與其他不能轉為有限數者；數字字串不是缺值)之K線，用到該值之判定視為未觸發，另一側照常；Close為缺值之K線無進場價，視為未結
  * 末根K線與掃描至序列末仍未觸發者視為未結，win為-1且pnl與hold為NaN
  * opt.tp、opt.sl須為正數，收數字或數字字串並轉為Number(其後只用轉換值)；未給或給了而無效(0、負數、NaN、Infinity等)時throw，訊息為`invalid opt.tp: must be a positive number`或opt.sl
  * opt.mode未給(undefined或null)為'long'，給了而非'long'或'short'(含空字串)時throw，訊息為`invalid opt.mode: must be one of 'long', 'short'`；opt給了而非一般物件時throw
+ * arrOhlc之time重複或倒序(訊息為`invalid arrOhlc: must be in strictly increasing order of time`)、帶與不帶時差混用(訊息為`invalid arrOhlc: times must be all with or all without a time offset`)時throw；Close為0或負數之K線視為未結
  *
  * Unit Test: {@link https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs Github}
  * @function
- * @param {Array} arrOhlc 輸入K線陣列，各元素需含time(秒時間字串)、Close、High、Low欄位，且依時間由小至大排序
+ * @param {Array} arrOhlc 輸入K線陣列，各元素需含time(秒時間字串)、Close、High、Low欄位，且依時間由小至大排序而不重複
  * @param {Object} [opt={}] 輸入設定物件，預設{}
  * @param {Number|String} opt.tp 輸入止盈比例正數或數字字串，如0.05代表5%
  * @param {Number|String} opt.sl 輸入止損比例正數或數字字串，如0.05代表5%
@@ -51,11 +55,14 @@ let genKLinesTpSl = (arrOhlc, opt = {}) => {
     //mode
     let mode = rd.strictEnum('mode', 'long', ['long', 'short'])
 
+    //check, K線須依時間嚴格遞增: 以位置往後掃描, 倒序時會以較早之K線判定出場
+    chkOhlcTime(arrOhlc, 'arrOhlc')
+
     let n = arrOhlc.length
     let time = new Array(n)
     let C = new Float64Array(n); let H = new Float64Array(n); let L = new Float64Array(n)
     for (let i = 0; i < n; i++) {
-        let r = arrOhlc[i]; time[i] = r.time; C[i] = r.Close; H[i] = r.High; L[i] = r.Low
+        let r = arrOhlc[i]; time[i] = r.time; C[i] = toNum(r.Close); H[i] = toNum(r.High); L[i] = toNum(r.Low) //缺值為NaN(直接存入時null與空字串會成為0), 其大小比較皆不成立
     }
 
     let pnl = new Float64Array(n).fill(NaN)

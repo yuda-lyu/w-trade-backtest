@@ -8,10 +8,10 @@ let renderOrdersTimeline = (ele, orders, opt = {}) => {
     let vis = window.vis
 
     if (!w.isEle(ele)) {
-        throw new Error(`invalid ele`)
+        throw new Error(`invalid ele: must be an element`)
     }
-    if (!w.isearr(orders)) {
-        throw new Error(`invalid orders`)
+    if (!w.isarr(orders)) {
+        throw new Error(`invalid orders: must be an array`)
     }
 
     orders = _.map(orders, (o, k) => {
@@ -122,7 +122,7 @@ let renderOrdersTimeline = (ele, orders, opt = {}) => {
                 else if (scale === 'millisecond') {
                     return `${year}/${month}/${day} ${hour}:${minute}:${second}`
                 }
-                throw new Error(`invalid scale[${scale}]`)
+                throw new Error(`invalid scale: must be one of 'year', 'month', 'day', 'weekday', 'hour', 'minute', 'second', 'millisecond'`)
             },
             minorLabels: (d, scale, step) => {
                 // console.log('minorLabels', d, 'scale', scale, 'step', step)
@@ -148,7 +148,7 @@ let renderOrdersTimeline = (ele, orders, opt = {}) => {
                 else if (scale === 'millisecond') {
                     return `${millisecond}ms`
                 }
-                throw new Error(`invalid scale[${scale}]`)
+                throw new Error(`invalid scale: must be one of 'year', 'month', 'day', 'weekday', 'hour', 'minute', 'second', 'millisecond'`)
             },
         },
 

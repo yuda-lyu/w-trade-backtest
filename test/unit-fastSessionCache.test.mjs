@@ -96,7 +96,7 @@ let genCond = (rng, keys, kind) => {
     }
     //否則不給th(預設0)
     if (kind === 'and') {
-        cond.opr = rng() < 0.8 ? 'and' : (rng() < 0.5 ? undefined : 'xor') //非'and'/'or'一律視為'and'
+        cond.opr = rng() < 0.8 ? 'and' : (rng() < 0.5 ? undefined : null) //未給(undefined或null)為'and'
     }
     else {
         cond.opr = rng() < 0.5 ? 'or' : 'and'

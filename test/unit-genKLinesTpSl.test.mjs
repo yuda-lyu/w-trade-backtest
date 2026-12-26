@@ -44,4 +44,16 @@ describe('genKLinesTpSl', function() {
         assert.throws(() => genKLinesTpSl(buildArrOhlc(), { tp: 0.05, sl: 0 }), { message: `invalid opt.sl: must be a positive number` })
     })
 
+    it('K線之時間重複或倒序時throw, 不依位置把較早之K線當成其後之K線; 沒有K線或只有1根者可用', function() {
+        //規格: 規則帳本R-BAR-01(K線之時間須嚴格遞增)
+        let msg = { message: 'invalid arrOhlc: must be in strictly increasing order of time' }
+        let opt = { tp: 0.05, sl: 0.05 }
+        let arr = buildArrOhlc()
+        assert.throws(() => genKLinesTpSl([arr[1], arr[0], ...arr.slice(2)], opt), msg)
+        assert.throws(() => genKLinesTpSl([...arr.slice(0, 4), arr[5], arr[4]], opt), msg)
+        assert.throws(() => genKLinesTpSl([...arr, { ...arr[5], High: 1000 }], opt), msg)
+        assert.deepStrictEqual(Array.from(genKLinesTpSl([], opt).win), [])
+        assert.deepStrictEqual(Array.from(genKLinesTpSl([arr[0]], opt).win), [-1])
+    })
+
 })

@@ -204,8 +204,119 @@ describe('buildStrategyFastSession', function() {
             mode: 'long',
             serieses: { sig: buildArrSig() },
         })
-        assert.throws(() => session.evaluate({ conds: [], tp: 0.05, sl: 0.03, settings: st }), /invalid conds/)
+        for (let conds of [[], undefined, {}, 'x']) {
+            assert.throws(() => session.evaluate({ conds, tp: 0.05, sl: 0.03, settings: st }), { message: 'invalid conds: must be a non-empty array' })
+        }
         assert.throws(() => session.evaluate({ conds: [{ key: 'nope', sym: '>', th: 0.5 }], tp: 0.05, sl: 0.03, settings: st }), { message: 'invalid conds[0].key: must be a key of opt.serieses' })
+    })
+
+    it('opt以getOptReader讀取: 只認自有鍵, 每鍵只讀一次; arrOhlc、serieses無效時throw, 訊息為固定詞彙', function() {
+        //規格: 規則帳本R-OPT-03
+        let good = () => ({ arrOhlc: buildArrOhlc(), mode: 'long', serieses: { sig: buildArrSig() }, tpsls: [{ tp: 0.05, sl: 0.03 }] })
+        let ev = (s) => s.evaluate({ conds: [{ key: 'sig', sym: '>', th: 0.5 }], tp: 0.05, sl: 0.03, settings: st })
+        let ref = ev(buildStrategyFastSession(good()))
+        assert.strictEqual(ref.numTrade, 2)
+        for (let v of [undefined, null, [], {}, 'x', 5]) {
+            assert.throws(() => buildStrategyFastSession({ ...good(), arrOhlc: v }), { message: 'invalid opt.arrOhlc: must be a non-empty array' })
+        }
+        for (let v of [undefined, null, [], {}, 'x', 5]) {
+            assert.throws(() => buildStrategyFastSession({ ...good(), serieses: v }), { message: 'invalid opt.serieses: must be a non-empty object' })
+        }
+        //tpsls不是非空陣列者用預設(不預建)
+        for (let v of [undefined, null, [], {}, 'x', 5]) {
+            assert.deepStrictEqual(ev(buildStrategyFastSession({ ...good(), tpsls: v })), ref)
+        }
+        //繼承鍵視為未給
+        let inh = { ...good(), tpsls: [{ tp: -1, sl: 1 }] }
+        try {
+            for (let k of Object.keys(inh)) {
+                // eslint-disable-next-line no-extend-native -- 僅本案暫時加入, 於finally刪除
+                Object.defineProperty(Object.prototype, k, { value: inh[k], configurable: true, writable: true })
+            }
+            let { arrOhlc, serieses } = good()
+            assert.throws(() => buildStrategyFastSession({ serieses, mode: 'long' }), { message: 'invalid opt.arrOhlc: must be a non-empty array' })
+            assert.throws(() => buildStrategyFastSession({ arrOhlc, mode: 'long' }), { message: 'invalid opt.serieses: must be a non-empty object' })
+            assert.throws(() => buildStrategyFastSession({ arrOhlc, serieses }), { message: `invalid opt.mode: must be one of 'long', 'short'` })
+            assert.deepStrictEqual(ev(buildStrategyFastSession({ arrOhlc, serieses, mode: 'long' })), ref)
+        }
+        finally {
+            for (let k of Object.keys(inh)) {
+                delete Object.prototype[k]
+            }
+        }
+        //每鍵只讀一次
+        let vals = good()
+        let nRead = {}
+        let opt = {}
+        for (let k of Object.keys(vals)) {
+            Object.defineProperty(opt, k, {
+                enumerable: true,
+                get: () => {
+                    nRead[k] = (nRead[k] || 0) + 1
+                    return vals[k]
+                },
+            })
+        }
+        assert.deepStrictEqual(ev(buildStrategyFastSession(opt)), ref)
+        assert.deepStrictEqual(nRead, { arrOhlc: 1, mode: 1, serieses: 1, tpsls: 1 })
+    })
+
+    it('K線之時間重複或倒序時於建置即throw, 不待evaluate', function() {
+        //規格: 規則帳本R-BAR-01(K線之時間須嚴格遞增)
+        let arr = buildArrOhlc()
+        let build = (arrOhlc) => buildStrategyFastSession({ arrOhlc, mode: 'long', serieses: { sig: buildArrSig() } })
+        for (let bad of [[arr[1], arr[0], ...arr.slice(2)], [...arr, arr[5]], [...arr].reverse()]) {
+            assert.throws(() => build(bad), { message: 'invalid opt.arrOhlc: must be in strictly increasing order of time' })
+        }
+        assert.strictEqual(typeof build(arr).evaluate, 'function')
+    })
+
+    it('觸發棒之Close為0或負數時throw, 訊息與runStrategy相同(含訂單之索引); 未觸發之棒不受影響, 缺值之棒仍只是不進場', async function() {
+        //規格: 規則帳本R-MISS-02(進場價不是正數者無從計算盈虧, 與runStrategy同一判準)
+        let sig = buildArrSig() //t00與t08觸發
+        let mk = (kp) => buildArrOhlc().map((v) => (Object.hasOwn(kp, v.time) ? { ...v, Close: kp[v.time] } : v))
+        let conds = [{ key: 'sig', sym: '>', th: 0.5, opr: 'and' }]
+        let condsOr = [{ key: 'sig', sym: '>', th: 0.5, opr: 'or' }, { key: 'sig', sym: '>', th: 0.9, opr: 'or' }] //逐棒判斷之路徑
+        let unit = { rule: { stepSize: 0.001, minQty: 0.001, minNotional: 5 } }
+        let msgOf = async (fn) => {
+            try {
+                await fn()
+            }
+            catch (err) {
+                return err.message
+            }
+            return ''
+        }
+        let n = 0
+        for (let [kp, ind] of [[{ [t08]: 0 }, 1], [{ [t08]: -5 }, 1], [{ [t08]: -0 }, 1], [{ [t08]: '0' }, 1], [{ [t08]: '-5' }, 1], [{ [t00]: 0 }, 0], [{ [t00]: null, [t08]: 0 }, 0]]) { //末項: t00為缺值而不進場, 不占索引
+            let arrOhlc = mk(kp)
+            for (let mode of ['long', 'short']) {
+                let session = buildStrategyFastSession({ arrOhlc, mode, serieses: { sig } })
+                for (let cs of [conds, condsOr]) {
+                    let input = { conds: cs, tp: 0.05, sl: 0.03, settings: st }
+                    let msg = `invalid orders[${ind}].priceStart: must be a positive number`
+                    let tag = JSON.stringify(kp)
+                    assert.strictEqual(await msgOf(() => runOfficial({ arrOhlc, serieses: { sig }, conds: cs, tp: 0.05, sl: 0.03, mode })), msg, tag)
+                    assert.throws(() => session.evaluate(input), { message: msg }, tag)
+                    assert.throws(() => session.evaluate(input, { withOrders: true }), { message: msg }, tag)
+                    n++
+                }
+                //給settings.unit者由名義之計算先拒絕, 訊息同runStrategy
+                let msgUnit = await msgOf(() => runStrategy(ott, { mode, keyOhlc: 'ohlc', conds, settings: { ...st, unit, rTakeProfit: 0.05, rStopLoss: 0.03 } }, async (key) => (key === 'ohlc' ? arrOhlc : sig)))
+                assert.ok(msgUnit !== '')
+                assert.throws(() => session.evaluate({ conds, tp: 0.05, sl: 0.03, settings: { ...st, unit } }), { message: msgUnit })
+            }
+        }
+        assert.strictEqual(n, 7 * 2 * 2)
+        //未觸發之棒(t12)為0或負數者不受影響
+        for (let v of [0, -5]) {
+            let { r } = await assertCase({ arrOhlc: mk({ [t12]: v }), serieses: { sig }, conds, tp: 0.05, sl: 0.03, mode: 'long' }, `t12=${v}`)
+            assert.strictEqual(r.orders.length, 2)
+        }
+        //同一session於拒絕之後, 不觸發該棒之條件照常評估
+        let session = buildStrategyFastSession({ arrOhlc: mk({ [t08]: 0 }), mode: 'long', serieses: { sig, sig2: [{ time: t00, param: 1 }] } })
+        assert.throws(() => session.evaluate({ conds, tp: 0.05, sl: 0.03, settings: st }), { message: 'invalid orders[1].priceStart: must be a positive number' })
+        assert.strictEqual(session.evaluate({ conds: [{ key: 'sig2', sym: '>', th: 0.5 }], tp: 0.05, sl: 0.03, settings: st }).numTrade, 1)
     })
 
     it('opt.tpsls預建與惰性建置結果一致', function() {

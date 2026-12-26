@@ -4,11 +4,9 @@ import get from 'lodash-es/get.js'
 import isNumber from 'lodash-es/isNumber.js'
 import map from 'lodash-es/map.js'
 import size from 'lodash-es/size.js'
-import sortBy from 'lodash-es/sortBy.js'
 import dig from 'wsemi/src/dig.mjs'
-import haskey from 'wsemi/src/haskey.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
-import { parseBarTime, calcBtDays } from './barTime.mjs'
+import { parseBarTime, chkTimeRange, sortByBarTime, accumByBarTime, calcBtDays } from './barTime.mjs'
 import { parseNumReq } from './parseSettings.mjs'
 
 
@@ -16,10 +14,11 @@ import { parseNumReq } from './parseSettings.mjs'
  * 統計全部訂單之回測摘要
  *
  * 統計交易次數、勝率、最大回撤、最大持倉、夏普值、最終權益與各盈虧比例等欄位
+ * 訂單依timeStart之時刻排序，持倉金額與筆數依時刻累計(各單之時差寫法可不同，同一時刻之進出場併計後才取持倉)
  * 訂單需先經calcOrders結算(含uEquity)與calcOrdersRatio計算(含dayHold與rProfitOrLossDay，夏普值計算所需)
- * btDays為timeOhlcStart至timeOhlcEnd(首根與末根K線之開盤時刻)之日差(截斷為整數；以wsemi getTimeDiff計兩標籤之差，不帶時差者為牆鐘差、不受時區之日光節約影響，皆帶時差者為時刻差；timeOhlcStart或timeOhlcEnd非有效字串即throw，為有效字串而非日、秒、毫秒時間(含不存在之日期)或一帶一不帶時差者btDays為NaN)，btYears為btDays/365，年化與等效年化以btYears換算；夏普值為dayHold加權之日盈虧比例平均除以加權標準差再乘sqrt(252)
+ * btDays為timeOhlcStart至timeOhlcEnd(首根與末根K線之開盤時刻)之日差(截斷為整數；以wsemi getTimeDiff計兩標籤之差，不帶時差者為牆鐘差、不受時區之日光節約影響，皆帶時差者為時刻差；兩者之檢測見下)，btYears為btDays/365，年化與等效年化以btYears換算；夏普值為dayHold加權之日盈虧比例平均除以加權標準差再乘sqrt(252)
  * opt.timeBasis為'span'(須同時給opt.intervalSec)時btDays計至末根收盤(timeOhlcEnd加opt.intervalSec秒)，btYears、年化、等效年化隨之改變；未給或'open'時不變，只給opt.intervalSec亦不變；夏普值之年化因子不隨之改變；'span'時timeOhlcEnd須為末根K線之開盤時刻(傳入窗之結束時刻會多算一根)；不檢查opt.intervalSec與K線之實際間距(不符時btDays失真)
- * uIni收數字或數字字串並轉為Number(其後只用轉換值)，非正數(含Infinity)時throw(訊息為`invalid uIni: must be a positive number`；1.1.70以前之簽章為calcOrdersSummary(ott, uIni, …)，舊呼叫之第一參數為函數亦以此訊息throw，不靜默錯位)；timeOhlcStart、timeOhlcEnd非有效字串時throw(訊息為`invalid timeOhlcStart: must be a non-empty string`或timeOhlcEnd)；opt.intervalSec非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis非'open'或'span'、或為'span'而未給opt.intervalSec時throw
+ * uIni收數字或數字字串並轉為Number(其後只用轉換值)，非正數(含Infinity)時throw(訊息為`invalid uIni: must be a positive number`；1.1.70以前之簽章為calcOrdersSummary(ott, uIni, …)，舊呼叫之第一參數為函數亦以此訊息throw，不靜默錯位)；timeOhlcStart、timeOhlcEnd須為有效時間字串(日期須存在；不帶時差之日、秒、毫秒時間，或帶時差之秒、毫秒時間)，否則throw(訊息為`invalid timeOhlcStart: must be a time string`或timeOhlcEnd)，兩者一帶一不帶時差時亦throw(訊息為`invalid timeOhlcEnd: must be a time string with a UTC offset if and only if timeOhlcStart has one`)，不檢兩者之先後；ordersAll內有訂單之timeStart非有效字串時throw(訊息為`invalid ordersAll: must be an array of orders with a non-empty timeStart string`)；opt.intervalSec非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis非'open'或'span'、或為'span'而未給opt.intervalSec時throw
  *
  * Unit Test: {@link https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs Github}
  * @function
@@ -82,18 +81,15 @@ let calcOrdersSummary = (uIni, ordersAll, timeOhlcStart, timeOhlcEnd, opt = {}) 
 
     //uIni, 數字字串轉為Number; 舊簽章之第一參數ott(函數)亦於此拒絕
     uIni = parseNumReq(uIni, 'p', 'uIni')
-    if (!isestr(timeOhlcStart)) {
-        throw new Error(`invalid timeOhlcStart: must be a non-empty string`)
-    }
-    if (!isestr(timeOhlcEnd)) {
-        throw new Error(`invalid timeOhlcEnd: must be a non-empty string`)
-    }
+
+    //timeOhlcStart, timeOhlcEnd, 無效或一帶一不帶時差即throw(先於改寫任何訂單)
+    chkTimeRange(timeOhlcStart, timeOhlcEnd)
 
     //bt, 每根時長與時間口徑, 給了而無效於此throw
     let bt = parseBarTime(opt, 'opt')
 
-    //sortBy, 已或未平倉訂單一定有timeStart欄位
-    ordersAll = sortBy(ordersAll, 'timeStart')
+    //sortByBarTime, 已或未平倉訂單一定有timeStart欄位
+    ordersAll = sortByBarTime(ordersAll, 'timeStart')
 
     let ordersFin = []
     let ordersUnsettled = []
@@ -124,9 +120,9 @@ let calcOrdersSummary = (uIni, ordersAll, timeOhlcStart, timeOhlcEnd, opt = {}) 
     let uMax = uIni //最大盈虧(USDT)
     let uMaxMax = uIni //最大回撤時之最大盈虧(USDT)
 
-    //kpTrade(持倉金額變化), kpCount(持倉筆數變化)
-    let kpTrade = {}
-    let kpCount = {}
+    //dsTrade(持倉金額變化), dsCount(持倉筆數變化), 各元素為[時間字串, 變化量]
+    let dsTrade = []
+    let dsCount = []
     each(ordersAll, (o) => {
 
         //須已平倉單才能計算最大回撤
@@ -157,116 +153,39 @@ let calcOrdersSummary = (uIni, ordersAll, timeOhlcStart, timeOhlcEnd, opt = {}) 
 
             //下單就增加持倉
             if (isestr(o.timeStart)) {
-                if (!haskey(kpTrade, o.timeStart)) {
-                    kpTrade[o.timeStart] = 0
-                }
-                kpTrade[o.timeStart] += dir * o.uTrade
-                // console.log('o.timeStart', kpTrade[o.timeStart])
-                if (!haskey(kpCount, o.timeStart)) {
-                    kpCount[o.timeStart] = 0
-                }
-                kpCount[o.timeStart] += 1 //開倉筆數+1
+                dsTrade.push([o.timeStart, dir * o.uTrade])
+                dsCount.push([o.timeStart, 1]) //開倉筆數+1
             }
 
             //結單就減少持倉
             if (isestr(o.timeEnd)) {
-                if (!haskey(kpTrade, o.timeEnd)) {
-                    kpTrade[o.timeEnd] = 0
-                }
-                kpTrade[o.timeEnd] -= dir * o.uTrade
-                // console.log('o.timeEnd', kpTrade[o.timeEnd])
-                if (!haskey(kpCount, o.timeEnd)) {
-                    kpCount[o.timeEnd] = 0
-                }
-                kpCount[o.timeEnd] -= 1 //平倉筆數-1
+                dsTrade.push([o.timeEnd, -dir * o.uTrade])
+                dsCount.push([o.timeEnd, -1]) //平倉筆數-1
             }
 
         }
 
     })
-    // console.log('kpTrade(未累計)', kpTrade)
+    // console.log('dsTrade', dsTrade)
 
-    //計算累計持倉
-    if (true) {
-
-        //trades, 轉陣列與排序
-        let trades = []
-        each(kpTrade, (uTradeAll, time) => {
-            if (!isNumber(uTradeAll)) {
-                console.log('time', time)
-                throw new Error(`invalid uTradeAll[${uTradeAll}]`)
-            }
-            trades.push({ time, uTradeAll })
-        })
-        trades = sortBy(trades, 'time')
-        // console.log('trades', trades)
-
-        //紀錄累計值
-        let uAccm = 0
-        let _trades = map(trades, (item) => {
-            uAccm += item.uTradeAll
-            return {
-                ...item,
-                uAccm,
-            }
-        })
-        // console.log('_trades', _trades)
-
-        //_kpTrade
-        let _kpTrade = {}
-        each(_trades, (v) => {
-            _kpTrade[v.time] = v.uAccm
-        })
-
-        //update
-        kpTrade = _kpTrade
-
+    //check, 持倉金額須為數字(筆數由本函數自行累加, 必為數字)
+    if (!dsTrade.every(([, v]) => isNumber(v))) {
+        throw new Error(`invalid ordersAll: must be an array of orders with a numeric uTrade`)
     }
+
+    //計算累計持倉金額與筆數
+    let kpTrade = accumByBarTime(dsTrade)
+    let kpCount = accumByBarTime(dsCount)
     // console.log('kpTrade(累計)', kpTrade)
-
-    //計算累計持倉筆數(與kpTrade累計同款)
-    if (true) {
-
-        //counts, 轉陣列與排序
-        let counts = []
-        each(kpCount, (numTradeAll, time) => {
-            if (!isNumber(numTradeAll)) {
-                console.log('time', time)
-                throw new Error(`invalid numTradeAll[${numTradeAll}]`)
-            }
-            counts.push({ time, numTradeAll })
-        })
-        counts = sortBy(counts, 'time')
-
-        //紀錄累計值
-        let nAccm = 0
-        let _counts = map(counts, (item) => {
-            nAccm += item.numTradeAll
-            return {
-                ...item,
-                nAccm,
-            }
-        })
-
-        //_kpCount
-        let _kpCount = {}
-        each(_counts, (v) => {
-            _kpCount[v.time] = v.nAccm
-        })
-
-        //update
-        kpCount = _kpCount
-
-    }
     // console.log('kpCount(累計)', kpCount)
 
     //計算當前持倉金額與最大當前持倉金額
     ordersAll = map(ordersAll, (o) => {
 
         //當前持倉金額(USDT), 以下單時間計算
-        let uTradeAll = get(kpTrade, o.timeStart, null)
+        let uTradeAll = kpTrade.get(o.timeStart)
         if (!isNumber(uTradeAll)) {
-            throw new Error(`invalid uTradeAll`)
+            throw new Error(`invalid ordersAll: must be an array of orders with a non-empty timeStart string`)
         }
         uTradeAll = Math.abs(uTradeAll) //做多或空皆會持有倉位, 負倉位(當前持倉金額)代表多空可抵銷, 故此處一律取絕對值顯示
         o.uTradeAll = uTradeAll
@@ -282,9 +201,9 @@ let calcOrdersSummary = (uIni, ordersAll, timeOhlcStart, timeOhlcEnd, opt = {}) 
         }
 
         //當前持倉筆數(同時持有的部位數), 以下單時間計算
-        let numTradeAll = get(kpCount, o.timeStart, null)
+        let numTradeAll = kpCount.get(o.timeStart)
         if (!isNumber(numTradeAll)) {
-            throw new Error(`invalid numTradeAll`)
+            throw new Error(`invalid ordersAll: must be an array of orders with a non-empty timeStart string`)
         }
         o.numTradeAll = numTradeAll
 

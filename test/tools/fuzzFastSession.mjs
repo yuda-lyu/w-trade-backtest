@@ -8,8 +8,8 @@ import { mulberry32, buildTimes } from '../unit-setup.mjs'
 //  比回傳之序列化(區分-0、NaN、undefined與鍵之順序)或throw之型別與訊息, 另比有狀態之th.valueOf之呼叫次數(th為物件者於入口拒收, 兩邊皆應為0次)、
 //  settings.unit之存取子與Proxy之存取序列(只比各欄皆為數值之unit; 非數值之unit屬帳本之已知差異, 只比結果)
 //  用法: node test/tools/fuzzFastSession.mjs <基準版src資料夾> [<待測src資料夾, 預設./src>] [--sessions=5000] [--seed=1] [--cap=<位元組>] [--valid] [--selftest]
-//  --valid: conds、tp、sl只產生有效者(sym為'>'、'<'或未給, th為有限數字、數字字串或未給, key為serieses之鍵), unit不產生帶Symbol.toStringTag者; 基準版為1.1.88(含)以前者須給此選項:
-//    其後對無效之sym、th、key改為以固定訊息拒收(規則帳本R-COND-01、R-COND-02), 對無效輸入之結果與訊息必不同;
+//  --valid: conds、tp、sl只產生有效者(conds為非空陣列, sym為'>'、'<'或未給, th為有限數字、數字字串或未給, key為serieses之鍵, opr為'and'、'or'或未給), 序列之param只產生有限數字, unit不產生帶Symbol.toStringTag者; 基準版為1.1.88(含)以前者須給此選項:
+//    其後對無效之sym、th、key、opr改為以固定訊息拒收(規則帳本R-COND-01、R-COND-02), 對缺值之param改為該條件不成立(R-MISS-01), 對無效輸入之結果與訊息必不同;
 //    又其後判定一般物件只看原型而不讀Symbol.toStringTag(規則帳本R-BU-01), 故存取序列只比各欄之讀取, 不比判型之讀取
 //  --cap: 複製待測src至test/_tmp下並將MASK_CACHE_MAX_BYTES改為指定值再比對(使遮罩上限之退回路徑大量執行), 結束時刪除複本;
 //    每個遮罩累計「資料位元組 + 300位元組固定開銷」, 故值小於約300時不快取任何遮罩, 要走到「部分快取」須給數百至數萬
@@ -99,7 +99,7 @@ let chance = (rng, p) => rng() < p
 
 let NBARS = [1, 2, 3, 31, 32, 33, 63, 64, 65, 95, 96, 97, 127, 128, 129, 200, 257, 500]
 let GRID = [-1, -0.5, -0, 0, 0.25, 0.5, 0.75, 1]
-let PARAM_ODD = [NaN, Infinity, -Infinity, -0, 0, null, undefined, '0.5', 'abc', true]
+let PARAM_ODD = onlyValid ? [-0, 0, 1e300, -1e300, 5e-324, '0.5', ' 0.25 ', '-0'] : [NaN, Infinity, -Infinity, -0, 0, null, undefined, '', '0.5', 'abc', true]
 
 //genData, K線與因子序列(含特殊值、重複時間、非K棒時間與特殊鍵名)
 let genData = (rng) => {
@@ -187,12 +187,12 @@ let genCond = (rng, keys, kind) => {
     }
     c.sym = onlyValid || chance(rng, 0.98) ? pick(rng, ['>', '>', '>', '<', '<', '<', undefined]) : pick(rng, ['>=', '<=', '', null, '=', 1])
     c.th = genTh(rng)
-    c.opr = kind === 'or' ? pick(rng, ['or', 'and', 'or', undefined]) : pick(rng, ['and', 'and', 'and', undefined, null, 'xor', 'AND', 'OR'])
+    c.opr = kind === 'or' ? pick(rng, ['or', 'and', 'or', undefined]) : pick(rng, onlyValid || chance(rng, 0.98) ? ['and', 'and', 'and', undefined, null] : ['xor', 'AND', 'OR', '', 1])
     return c
 }
 
 let genCondsSpec = (rng, keys) => {
-    if (chance(rng, 0.02)) {
+    if (!onlyValid && chance(rng, 0.02)) {
         return { bad: pick(rng, ['x', {}, [], null, undefined, 5]) }
     }
     let kind = chance(rng, 0.22) ? 'or' : 'and'
@@ -661,7 +661,7 @@ let run = (nS, plant) => {
                 else if (/boom/.test(a)) {
                     bump('throw:boom')
                 }
-                else if (/invalid conds\[\d+\]\.(sym|th|key)/.test(a)) {
+                else if (/invalid conds\[\d+\]\.(sym|th|key|opr)/.test(a)) {
                     bump('throw:cond')
                 }
                 else if (/TypeError/.test(a)) {

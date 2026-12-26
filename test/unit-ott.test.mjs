@@ -1,7 +1,10 @@
 import assert from 'assert'
+import fs from 'fs'
+import path from 'path'
 import { spawnSync } from 'child_process'
 import { fileURLToPath } from 'url'
 import * as mOtt from '../src/ott.mjs'
+import { mulberry32 } from './unit-setup.mjs'
 
 
 //規格來源: src/ott.mjs
@@ -548,6 +551,47 @@ describe('buildOtt(timeZone)', function() {
             assert.deepStrictEqual(r1.offsets, zones[tz], `env.TZ未生效: ${tz}`)
             assert.deepStrictEqual(r1.rs.map(({ t, u, ...x }) => x), r0.rs, tz) //t、u為buildOtt之案另取之欄
             assert.ok(r1.rs.every((x) => x.u === false), tz) //台北之偏移皆非0
+        }
+    })
+
+    it('帶時差之字串之時刻與獨立參考解(欄位以Date.UTC組成後減去時差)一致, 不存在之日期與時差無效者為無效; 含年份0000~0099與時差-00:00', function() {
+        //規格: 規則帳本R-OTT-01
+        let rng = mulberry32(20261225)
+        let ri = (a, b) => a + Math.floor(rng() * (b - a + 1))
+        let p = (v, n = 2) => String(v).padStart(n, '0')
+        let n = { ok: 0, bad: 0 }
+        for (let i = 0; i < 3000; i++) {
+            let c = { y: rng() < 0.2 ? ri(0, 99) : ri(1, 9998), mo: ri(1, rng() < 0.1 ? 13 : 12), d: ri(1, 31), h: ri(0, rng() < 0.1 ? 24 : 23), mi: ri(0, 59), s: ri(0, rng() < 0.1 ? 60 : 59), ms: rng() < 0.5 ? ri(0, 999) : null }
+            let z = rng() < 0.3 ? 'Z' : `${rng() < 0.5 ? '+' : '-'}${p(ri(0, rng() < 0.1 ? 24 : 23))}:${p(ri(0, 59))}`
+            let str = `${p(c.y, 4)}-${p(c.mo)}-${p(c.d)}T${p(c.h)}:${p(c.mi)}:${p(c.s)}${c.ms === null ? '' : `.${p(c.ms, 3)}`}${z}`
+            //參考解
+            let d = new Date(0)
+            d.setUTCFullYear(c.y, c.mo - 1, c.d)
+            let valid = c.mo <= 12 && d.getUTCDate() === c.d && c.h <= 23 && c.s <= 59
+            let off = z === 'Z' ? 0 : (z[0] === '-' ? -1 : 1) * (Number(z.slice(1, 3)) * 60 + Number(z.slice(4)))
+            valid = valid && Math.abs(off) < 1440
+            d.setUTCHours(c.h, c.mi, c.s, c.ms || 0)
+            let t = d.getTime() - off * 60000
+            let r = mOtt.default(str)
+            assert.strictEqual(r.isValid(), valid, str)
+            assert.strictEqual(r.valueOf(), valid ? t : NaN, str)
+            n[valid ? 'ok' : 'bad']++
+        }
+        assert.ok(n.ok > 2000 && n.bad > 100, JSON.stringify(n))
+    })
+
+    it('src不用Date.parse(時間字串轉時刻一律用wsemi)', function() {
+        //規格: 規則帳本R-OTT-01(兩者結果相同而無法由行為分辨, 故以原始碼檢查)
+        let RE = /\bDate\s*(\.\s*parse\b|\[\s*['"`]parse)/
+        for (let s of ['Date.parse(s)', 'Date . parse', `Date['parse'](s)`]) {
+            assert.ok(RE.test(s), s) //判準之自驗
+        }
+        let fd = fileURLToPath(new URL('../src/', import.meta.url))
+        let fns = fs.readdirSync(fd).filter((v) => /\.m?js$/.test(v))
+        assert.ok(fns.includes('ott.mjs'))
+        for (let fn of fns) {
+            let code = fs.readFileSync(path.join(fd, fn), 'utf8').split('\n').filter((v) => !/^\s*(\/\/|\*|\/\*)/.test(v)).join('\n')
+            assert.ok(!RE.test(code), fn)
         }
     })
 

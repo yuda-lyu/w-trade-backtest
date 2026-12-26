@@ -1,8 +1,9 @@
 import assert from 'assert'
-import { parseBarTime, calcBtDays, calcDayHoldSpan, calcDayHoldOpen } from '../src/barTime.mjs'
+import { parseBarTime, cmpBarTime, isSameBarTime, sortByBarTime, accumByBarTime, buildAlignBarTime, chkOhlcTime, calcBtDays, calcDayHoldSpan, calcDayHoldOpen } from '../src/barTime.mjs'
 import calcOrdersRatio from '../src/calcOrdersRatio.mjs'
 import calcOrdersSummarySimple from '../src/calcOrdersSummarySimple.mjs'
 import ott from '../src/ott.mjs'
+import { mulberry32 } from './unit-setup.mjs'
 
 
 //規格來源: 規則帳本R-BT-01(選項與檢測)、R-BT-03(span之持倉天數)、R-BT-04(span之回測天數); src/barTime.mjs(內部用, 不入聚合入口)
@@ -79,6 +80,195 @@ describe('parseBarTime', function() {
         }
         assert.deepStrictEqual(parseBarTime(objGetter), { intervalSec: 86400, timeBasis: 'span' })
         assert.strictEqual(nRead, 1)
+    })
+
+})
+
+
+describe('cmpBarTime, chkOhlcTime', function() {
+
+    it('cmpBarTime: 依時刻比較(時差、精度不同者亦然), 早為-1、晚為1、同一時刻為0; 無從得知時刻差者比原值', function() {
+        //規格: 規則帳本R-DATE-05
+        let cs = [
+            ['2020-01-01T00:00:00', '2020-01-01T04:00:00', -1],
+            ['2020-01-01T00:00:00.000', '2020-01-01T00:00:00.001', -1],
+            ['2020-01-03T00:00:00+08:00', '2020-01-03T00:00:01+08:00', -1],
+            ['2020-01-03T02:00:00+14:00', '2020-01-03T00:00:00+00:00', -1], //字串次序相反
+            ['2020-01-03T02:00:00+14:00', '2020-01-03T00:00:00Z', -1],
+            ['2020-01-02T20:00:00-08:00', '2020-01-03T03:00:00Z', 1], //字串次序相反(時刻為04:00Z)
+            ['2020-01-01T05:00:00+08:00', '2020-01-01T01:00:00-08:00', -1], //只差時差之正負號, 字串次序相反
+            ['2020-01-03T00:00:00Z', '2020-01-03T08:00:00+08:00', 0], //同一時刻之兩種寫法
+            ['2020-01-01', '2020-01-01T00:00:00', 0],
+            ['2020-01-01', '2020-01-01T00:00:00.001', -1],
+            ['2020-01-01T00:00:00', '2020-01-01T00:00:00', 0],
+        ]
+        for (let [a, b, r] of cs) {
+            assert.strictEqual(cmpBarTime(a, b), r, `${a} ${b}`)
+            assert.strictEqual(cmpBarTime(b, a), r === 0 ? 0 : -r, `${b} ${a}`)
+        }
+        //一帶一不帶時差、無效字串、非字串
+        assert.strictEqual(cmpBarTime('2020-01-01T00:00:00', '2020-01-02T00:00:00Z'), -1)
+        assert.strictEqual(cmpBarTime('abc', 'abd'), -1)
+        assert.strictEqual(cmpBarTime(2, 1), 1)
+        assert.strictEqual(cmpBarTime(undefined, undefined), 0)
+        assert.strictEqual(cmpBarTime('2020-01-01T00:00:00', undefined), 0)
+    })
+
+    it('chkOhlcTime: 重複或倒序即throw(訊息含名稱); 剔除無效時間後仍遞增者不由此判定', function() {
+        //規格: 規則帳本R-BAR-01
+        let msg = { message: 'invalid opt.arrOhlc: must be in strictly increasing order of time' }
+        let mk = (ts) => ts.map((time) => ({ time }))
+        let chk = (ts) => chkOhlcTime(mk(ts), 'opt.arrOhlc')
+        let [a, b, c] = ['2020-01-01T00:00:00', '2020-01-01T04:00:00', '2020-01-01T08:00:00']
+        for (let ts of [[a, b, c], [a], [], ['2020-01-01', '2020-01-02'], [undefined, b, c], [a, 'abc', b], [a, b, ''], [undefined, undefined]]) {
+            assert.strictEqual(chk(ts), undefined, String(ts))
+        }
+        for (let ts of [[b, a], [a, a], [a, b, b], [a, c, b], [a, b, a], [b, undefined, a], [a, 'abc', a]]) {
+            assert.throws(() => chk(ts), msg, String(ts))
+        }
+        //夾有無效時間而逐根之字串次序皆遞增者, 仍以有效時間判定
+        for (let ts of [
+            ['2020-01-01T00:00:00Z', '2020-01-01T01:00:00+24:00', '2020-01-01T08:00:00+08:00'], //首末為同一時刻
+            ['2020-01-01T04:00:00Z', '2020-01-01T05:00:00+24:00', '2020-01-01T08:00:00+08:00'], //末根較早
+            ['2020-01-01', '2020-01-01 00:00:00', '2020-01-01T00:00:00'],
+        ]) {
+            assert.ok(ts.every((t, i) => i === 0 || ts[i - 1] < t)) //前提: 字串遞增
+            assert.throws(() => chk(ts), msg, String(ts))
+        }
+        //無效時間本身之次序不影響有效者
+        for (let ts of [['2020-02-28T00:00:00Z', '2020-02-30T00:00:00Z', '2020-02-29T00:00:00Z'], ['2020-01-01T00:00:00Z', '2020-01-01T09:00:00+24:00', '2020-01-01T09:00:00+08:00']]) {
+            assert.strictEqual(chk(ts), undefined, String(ts))
+        }
+    })
+
+    it('chkOhlcTime: 有效時間帶與不帶時差混用即throw(訊息含名稱), 先於次序之判定; 無效時間不計', function() {
+        //規格: 規則帳本R-BAR-01
+        let msg = { message: 'invalid opt.arrOhlc: times must be all with or all without a time offset' }
+        let chk = (ts) => chkOhlcTime(ts.map((time) => ({ time })), 'opt.arrOhlc')
+        let [a, b, c] = ['2020-01-01T00:00:00', '2020-01-01T04:00:00', '2020-01-01T08:00:00']
+        for (let ts of [
+            [a, `${b}Z`], [`${a}Z`, b], [a, b, `${c}+08:00`], [`${a}Z`, b, `${c}Z`], ['2020-01-01', `${b}.000Z`],
+            [`${a}Z`, b, '2020-01-01T02:00:00+08:00', `${c}Z`], //另有倒序
+            [b, `${a}Z`], [`${a}Z`, 'abc', b], [`${a}Z`, undefined, b, 'abc'], //倒序, 夾有無效時間
+        ]) {
+            assert.throws(() => chk(ts), msg, String(ts))
+        }
+        //全部帶(時差可不同)、全部不帶(精度可不同)者可用; 無效時間不論其寫法
+        for (let ts of [[`${a}Z`, `${c}+08:00`.replace('08:00:00+', '12:00:00+'), `${c}.000Z`], ['2020-01-01', b, `${c}.000`], [a, '2020-01-01T01:00:00+24:00', b], [`${a}Z`, '2020-01-01 02:00:00', `${b}Z`]]) {
+            assert.strictEqual(chk(ts), undefined, String(ts))
+        }
+    })
+
+    it('chkOhlcTime: 隨機序列(各種寫法、重複、倒序、混用、無效)之判定同逐項推得者', function() {
+        //參考解: 由產生時所記之時刻與種類判定, 不經被測之比較
+        let rng = mulberry32(20261226)
+        let pick = (vs) => vs[Math.floor(rng() * vs.length)]
+        let n = { ok: 0, order: 0, mixed: 0 }
+        for (let i = 0; i < 4000; i++) {
+            let pMix = pick([0, 0, 0.1])
+            let pBad = pick([0, 0.1, 0.4])
+            let base = pick(['with', 'without'])
+            let ms = Date.UTC(2020, 0, 1)
+            let rows = Array.from({ length: 1 + Math.floor(rng() * 7) }, () => {
+                if (rng() < pBad) {
+                    return { time: pick(['abc', '', undefined, null, '2020-02-30T00:00:00Z', '2020-01-01 04:00:00', '2020-01-01T01:00:00+24:00', '~']) }
+                }
+                ms += pick([3600000, 14400000, 86400000, 14400500, 3600000, 86400000, 14400000, rng() < 0.3 ? 0 : 3600000, rng() < 0.3 ? -7200000 : 3600000])
+                let kind = rng() < pMix ? (base === 'with' ? 'without' : 'with') : base
+                let off = kind === 'with' ? pick([0, 480, -480, 840]) : 0
+                let s = new Date(ms + off * 60000).toISOString().slice(0, ms % 1000 === 0 && rng() < 0.8 ? 19 : 23)
+                let p = (v) => `${v}`.padStart(2, '0')
+                let a = Math.abs(off)
+                return { time: kind === 'without' ? s : `${s}${off < 0 ? '-' : '+'}${p(a / 60)}:${p(a % 60)}`, ms, kind }
+            })
+            let vs = rows.filter((v) => v.kind)
+            let r = vs.some((v) => v.kind !== vs[0].kind) ? 'mixed' : (vs.some((v, j) => j > 0 && v.ms <= vs[j - 1].ms) ? 'order' : 'ok')
+            n[r]++
+            let msg = ''
+            try {
+                chkOhlcTime(rows, 'x')
+            }
+            catch (err) {
+                msg = err.message
+            }
+            assert.strictEqual(msg, { ok: '', order: 'invalid x: must be in strictly increasing order of time', mixed: 'invalid x: times must be all with or all without a time offset' }[r], JSON.stringify(rows))
+        }
+        assert.ok(n.ok > 500 && n.order > 500 && n.mixed > 300, JSON.stringify(n))
+    })
+
+})
+
+
+describe('isSameBarTime, sortByBarTime, accumByBarTime, buildAlignBarTime', function() {
+    //規格: 規則帳本R-DATE-05(時間之先後與相同與否以時刻判定)
+
+    it('isSameBarTime: 同一時刻之不同寫法為相同; 非字串者與一帶一不帶時差者只認相等', function() {
+        for (let [a, b, r] of [
+            ['2020-01-03T00:00:00Z', '2020-01-03T08:00:00+08:00', true], ['2020-01-01', '2020-01-01T00:00:00', true], ['2020-01-01T00:00:00Z', '2020-01-01T00:00:00Z', true],
+            ['2020-01-03T00:00:00Z', '2020-01-03T00:00:00+08:00', false], ['2020-01-03T00:00:00', '2020-01-03T00:00:00Z', false],
+            ['abc', 'abc', true], ['abc', 'abd', false], [undefined, undefined, true], [undefined, '2020-01-01', false], [null, undefined, false], [5, 5, true], [5, '5', false],
+        ]) {
+            assert.strictEqual(isSameBarTime(a, b), r, `${a} ${b}`)
+            assert.strictEqual(isSameBarTime(b, a), r, `${b} ${a}`)
+        }
+    })
+
+    it('sortByBarTime: 依時刻由早至晚, 同一時刻者維持所給次序, 不改寫所給陣列; 時間非字串者排於其後', function() {
+        let ts = (rows) => rows.map((v) => v.k)
+        let rows = [
+            { k: 1, t: '2020-01-03T04:00:00Z' }, { k: 2, t: '2020-01-03T14:00:00+14:00' }, { k: 3, t: '2020-01-02T20:00:00-08:00' }, { k: 4, t: '2020-01-03T12:00:00.000+08:00' }, { k: 5, t: '2020-01-03T03:59:59Z' },
+        ]
+        let snap = structuredClone(rows)
+        assert.deepStrictEqual(ts(sortByBarTime(rows, 't')), [2, 5, 1, 3, 4]) //2為00:00Z, 1、3、4皆為04:00Z
+        assert.deepStrictEqual(ts(sortByBarTime([...rows].reverse(), 't')), [2, 5, 4, 3, 1])
+        assert.deepStrictEqual(rows, snap)
+        assert.deepStrictEqual(ts(sortByBarTime([{ k: 1 }, { k: 2, t: null }, { k: 3, t: '2020-01-02' }, { k: 4, t: '2020-01-01' }, { k: 5, t: undefined }], 't')), [4, 3, 2, 1, 5]) //同lodash sortBy
+        assert.deepStrictEqual(sortByBarTime([], 't'), [])
+        assert.deepStrictEqual(sortByBarTime(undefined, 't'), [])
+    })
+
+    it('accumByBarTime: 依時刻累計, 同一時刻之各寫法得同一累計值(該時刻全部變化量併計後)', function() {
+        let [a, b, b2, b3, c] = ['2020-01-01T14:00:00+14:00', '2020-01-01T04:00:00Z', '2020-01-01T12:00:00+08:00', '2019-12-31T20:00:00-08:00', '2020-01-01T00:00:00-08:00']
+        let r = accumByBarTime(new Map([[c, 1000], [b, 10], [a, 1], [b2, -1], [b3, 100]]))
+        assert.deepStrictEqual(new Map([[a, 1], [b, 110], [b2, 110], [b3, 110], [c, 1110]]), r)
+        //同一寫法者; 無時間者
+        assert.deepStrictEqual([...accumByBarTime(new Map([['2020-01-02', 2], ['2020-01-01', 1], ['2020-01-03', 3]]))], [['2020-01-01', 1], ['2020-01-02', 3], ['2020-01-03', 6]])
+        assert.deepStrictEqual(accumByBarTime(new Map()), new Map())
+        //非字串之鍵不與他者併計
+        assert.deepStrictEqual([...accumByBarTime(new Map([[undefined, 5], ['2020-01-01', 1]]))], [['2020-01-01', 1], [undefined, 6]])
+    })
+
+    it('accumByBarTime: 變化量依所給次序逐筆給入(同一時間可多筆), 換寫法後逐位相同', function() {
+        let [a, b, b2, b3] = ['2020-01-01T00:00:00Z', '2020-01-01T04:00:00Z', '2020-01-01T04:00:00+00:00', '2020-01-01T12:00:00+08:00']
+        //同一時刻先併計再累加: 0.1 + (0.2 - 0.1), 不是(0.1 + 0.2) - 0.1
+        assert.strictEqual(accumByBarTime([[a, 0.1], [b, -0.1], [b2, 0.2]]).get(b2), 0.2)
+        //同一時刻之各筆依所給次序併計, 不依寫法分組: (0.1 - 0.2) + 0.3, 不是(0.1 + 0.3) - 0.2
+        assert.notStrictEqual(0.1 - 0.2 + 0.3, 0.1 + 0.3 - 0.2) //前提
+        for (let ts of [[b, b, b], [b, b2, b], [b2, b3, b], [b, b, b3]]) {
+            let r = accumByBarTime([[ts[0], 0.1], [ts[1], -0.2], [ts[2], 0.3]])
+            for (let t of ts) {
+                assert.strictEqual(r.get(t), 0.1 - 0.2 + 0.3, String(ts))
+            }
+        }
+    })
+
+    it('buildAlignBarTime: 同一時刻者回傳K線之寫法, 其餘原樣回傳; 與查找之次序無關', function() {
+        let bars = Array.from({ length: 50 }, (v, i) => `${new Date(Date.UTC(2020, 0, 1, i * 4)).toISOString().slice(0, 19)}Z`)
+        let to8 = (t) => `${new Date(Date.parse(t) + 8 * 3600000).toISOString().slice(0, 19)}+08:00`
+        let orders = { 順序: bars, 倒序: [...bars].reverse(), 跳躍: [bars[49], bars[0], bars[25], bars[25], bars[1], bars[48], bars[3]] }
+        for (let [k, ts] of Object.entries(orders)) {
+            let align = buildAlignBarTime(bars)
+            assert.deepStrictEqual(ts.map((t) => align(to8(t))), ts, k)
+        }
+        let align = buildAlignBarTime(bars)
+        for (let t of [bars[7], '2020-01-01T09:00:00+08:00', '2019-12-31T00:00:00+08:00', '2021-01-01T00:00:00+08:00', '2020-01-01T00:00:00', '2020-01-01T01:00:00Z', 'abc', '', undefined, null, 5]) {
+            assert.strictEqual(align(t), t)
+        }
+        //K線含無效時間與不同時差者
+        let mixed = ['2020-01-01T01:00:00+01:00', 'abc', '2020-01-01T04:00:00Z', undefined, '2020-01-01T08:00:00+00:00']
+        let align2 = buildAlignBarTime(mixed)
+        assert.deepStrictEqual(['2020-01-01T00:00:00Z', '2020-01-01T12:00:00+08:00', '2020-01-01T08:00:00Z'].map((t) => align2(t)), [mixed[0], mixed[2], mixed[4]])
+        assert.strictEqual(buildAlignBarTime([])('2020-01-01'), '2020-01-01')
     })
 
 })

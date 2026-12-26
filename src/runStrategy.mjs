@@ -17,15 +17,16 @@ import calcOrders from './calcOrders.mjs'
 import calcOrdersRatio from './calcOrdersRatio.mjs'
 import calcOrdersSummary from './calcOrdersSummary.mjs'
 import buildBaseUnitNotional from './buildBaseUnitNotional.mjs'
-import { parseBarTime } from './barTime.mjs'
-import { chkMode, parseCond } from './parseCond.mjs'
+import { parseBarTime, chkOhlcTime, buildAlignBarTime } from './barTime.mjs'
+import { chkMode, parseKeyCond } from './parseCond.mjs'
 import parseSettingsNum, { getSettingsReqKeys } from './parseSettings.mjs'
+import toNum from './toNum.mjs'
 
 
 /**
  * 讀取並檢測策略之mode、keyOhlc與conds(內部用, 不入聚合入口與文件)
  *
- * 供runStrategy拒收，與runStrategies於略過個別策略時取得固定訊息，使兩處判準一致；conds各元素之sym與th另由parseCond檢測
+ * 供runStrategy拒收，與runStrategies於略過個別策略時取得固定訊息，使兩處判準一致；conds各元素之key、sym、th與opr另由parseKeyCond檢測
  *
  * @function
  * @param {*} strategy 輸入策略物件
@@ -34,7 +35,7 @@ import parseSettingsNum, { getSettingsReqKeys } from './parseSettings.mjs'
  * @example
  *
  * console.log(readStrategy({ mode: 'long', conds: [{ key: 'sig' }] }, 'strategy').msg)
- * // => invalid strategy.keyOhlc
+ * // => invalid strategy.keyOhlc: must be a non-empty string
  *
  */
 let readStrategy = (strategy, name) => {
@@ -43,10 +44,10 @@ let readStrategy = (strategy, name) => {
     let conds = get(strategy, 'conds', [])
     let msg = chkMode(mode, `${name}.mode`)
     if (!msg && !isestr(keyOhlc)) {
-        msg = `invalid ${name}.keyOhlc`
+        msg = `invalid ${name}.keyOhlc: must be a non-empty string`
     }
     if (!msg && !isearr(conds)) {
-        msg = `invalid ${name}.conds`
+        msg = `invalid ${name}.conds: must be a non-empty array`
     }
     return { msg, mode, keyOhlc, conds }
 }
@@ -56,19 +57,23 @@ let readStrategy = (strategy, name) => {
  * 執行單一策略回測
  *
  * 於各時間點以conds判斷觸發下單(各條件以sym與th比較該key序列之param值，opr為'and'須全真、'or'至少一真)
- * conds各元素之sym未給(undefined)為'>'，給了須為'>'或'<'；th未給(undefined或null)為0，給了須為有效數字(數字或數字字串，數字字串轉為Number後比較)；其餘reject，訊息為`invalid strategy.conds[索引].sym: must be one of '>', '<'`或`invalid strategy.conds[索引].th: must be a finite number`
+ * conds各元素之sym未給(undefined)為'>'，給了須為'>'或'<'；th未給(undefined或null)為0，給了須為有效數字(數字或數字字串，數字字串轉為Number後比較)；opr未給(undefined或null)為'and'，給了須為'and'或'or'；其餘reject，訊息為`invalid strategy.conds[索引].sym: must be one of '>', '<'`、`invalid strategy.conds[索引].th: must be a finite number`或`invalid strategy.conds[索引].opr: must be one of 'and', 'or'`
  * 觸發時以該K棒Close下單，並依settings計算止盈止損價格，再經calcOrders結算與calcOrdersRatio、calcOrdersSummary統計
- * 僅於全部conds序列皆有值之共同時間點判斷觸發
+ * conds各元素之key須為有效字串，否則reject，訊息為`invalid strategy.conds[索引].key: must be a non-empty string`
+ * 僅於全部conds序列皆有之共同時間點判斷觸發；序列與K線之時間以時刻對應(時差寫法可不同；一帶一不帶時差者無從得知時刻，不對應)，訂單之timeStart為K線之寫法；同一序列有重複時間點(含同一時刻之不同寫法)者取最後一筆，且只算該序列有此時間點；時間點存在而param為缺值(null、undefined、空字串與其他不能轉為有限數者；數字字串不是缺值)時該條件不成立(大於與小於皆同)，其餘條件照常判斷
+ * 觸發棒之Close為缺值者無成交價，不進場；High或Low為缺值者，用到該值之止盈或止損視為未觸發，另一側照常(見calcOrders)；Open不使用
+ * K線之time重複或倒序(訊息為`invalid series of strategy.keyOhlc: must be in strictly increasing order of time`)、帶與不帶時差混用(訊息為`invalid series of strategy.keyOhlc: times must be all with or all without a time offset`)時reject且先於任何進場；觸發棒之Close為0或負數而結算訂單時reject(見calcOrders之priceStart)
+ * 計算摘要時，K線首末兩根之time須為有效時間字串，否則reject(見calcSummary)
  * settings給unit({rule,buffer,units}，見calcBaseUnitQuantity)時，各單之uTrade改為依基礎單位之名義(units×q0(進場價)×進場價，不使用settings.uTrade)、uFee為rFee×該單uTrade，其餘算式不變；未給(undefined或null)unit時行為與輸出不變
  * settings給intervalSec(每根K線之秒數)與timeBasis(時間口徑)時交給calcOrdersRatio與calcOrdersSummary：timeBasis為'span'(須同時給intervalSec)時dayHold為進場棒收盤至出場棒收盤之時長(日，無條件進位，至少1日)、btDays計至末根收盤，rProfitOrLossDay、rSharpe、btYears、年化與等效年化隨之改變；未給或'open'時行為與輸出不變，只給intervalSec亦不變；摘要不回寫此二選項；不檢查intervalSec與K線之實際間距(不符時'span'之btDays失真)
  * settings之數值欄(uIni、uTrade、rTakeProfit、rStopLoss為正數，rFee為非負數)收數字或數字字串(去頭尾空白後轉換，同unit之慣例)，通過即轉為Number且其後只用轉換值(給數字字串與給數字之訂單與摘要逐位相同，不再以原字串運算而使摘要靜默失真)；給了(非undefined與null)而無效即reject、不改用預設(訊息如`invalid settings.uIni: must be a positive number`，不含輸入值)；數值之0(正數欄)、負數、Infinity與NaN亦為無效(先前不檢而靜默產生失真之摘要)；settings給unit時不使用uTrade，不檢
  * 計算摘要(opt.withSummary為true)時，settings內摘要所用之數值欄皆不可未給(undefined或null)：uIni、uTrade(給unit者除外)、rTakeProfit、rStopLoss與rFee，opt.withCalcOrderProfitOrLoss為false時只有uIni與uTrade；未給即reject，訊息同無效者(如`invalid settings.rFee: must be a non-negative number`)，不再產出數值為NaN之摘要；opt.withSummary為false時不檢，未給之欄以undefined運算；settings整個未給(或非物件、空物件)時各欄取預設(uIni 1000、uTrade 1、rTakeProfit 0.05、rStopLoss 0.03、rFee 0.0005)
- * strategy.mode非'long'或'short'(訊息為`invalid strategy.mode: must be one of 'long', 'short'`)、keyOhlc或conds無效(含上述之sym與th)、funGetSeries非函數、settings.unit給了而無效(不是物件、rule之stepSize與minQty與minNotional非正數、buffer非非負數、units非正整數，數字字串視同數字)、settings之數值欄給了而無效或計算摘要所需者未給、settings.intervalSec給了而非60之倍數之正整數或大於31536000(數字或整數字串)、settings.timeBasis給了而非'open'或'span'、timeBasis為'span'而未給intervalSec時reject，且先於任何進場與讀取數據；最大持倉名義(uTradeAllMax)是否超過settings.uIni不檢，由呼叫端以summary自行比較
+ * strategy.mode非'long'或'short'(訊息為`invalid strategy.mode: must be one of 'long', 'short'`)、keyOhlc非有效字串(訊息為`invalid strategy.keyOhlc: must be a non-empty string`)、conds非有效陣列(訊息為`invalid strategy.conds: must be a non-empty array`)或含無效之key、sym、th、opr、funGetSeries非函數(訊息為`invalid funGetSeries: must be a function`)、settings.unit給了而無效(不是物件、rule之stepSize與minQty與minNotional非正數、buffer非非負數、units非正整數，數字字串視同數字)、settings之數值欄給了而無效或計算摘要所需者未給、settings.intervalSec給了而非60之倍數之正整數或大於31536000(數字或整數字串)、settings.timeBasis給了而非'open'或'span'、timeBasis為'span'而未給intervalSec時reject，且先於任何進場與讀取數據；最大持倉名義(uTradeAllMax)是否超過settings.uIni不檢，由呼叫端以summary自行比較
  *
  * Unit Test: {@link https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs Github}
  * @function
  * @param {Function} ott 輸入時區時間函數，傳入時間字串回傳dayjs時間物件(可用src/ott.mjs或自行以dayjs包裝)
- * @param {Object} strategy 輸入策略物件，需含mode('long'或'short')、keyOhlc(K線序列key字串)、conds(條件陣列，各元素為{key,sym,th,opr})、settings({uIni,uTrade,rTakeProfit,rStopLoss,rFee}，可另含unit、intervalSec與timeBasis；整個未給時取預設)欄位
+ * @param {Object} strategy 輸入策略物件，需含mode('long'或'short')、keyOhlc(K線序列key字串)、conds(條件陣列，各元素為{key,sym,th,opr}，opr為'and'或'or')、settings({uIni,uTrade,rTakeProfit,rStopLoss,rFee}，可另含unit、intervalSec與timeBasis；整個未給時取預設)欄位
  * @param {Function} funGetSeries 輸入序列查詢async函數，依key回傳時間序列陣列
  * @param {Object} [opt={}] 輸入設定物件，預設{}
  * @param {Boolean} [opt.withCalcOrderProfitOrLoss=true] 輸入是否經calcOrders結算訂單布林值，非布林者用預設，預設true
@@ -129,8 +134,8 @@ let runStrategy = async(ott, strategy, funGetSeries, opt = {}) => {
         throw new Error(msg)
     }
 
-    //cs, 各條件之比較方向、門檻與組合方式, 給了而無效於此throw(先於讀取數據與任何進場)
-    let cs = map(conds, (cond, i) => parseCond(cond, 'strategy.conds', i))
+    //cs, 各條件之比較方向、門檻與組合方式, 給了而無效或缺key者於此throw(先於讀取數據與任何進場)
+    let cs = map(conds, (cond, i) => parseKeyCond(cond, 'strategy.conds', i))
 
     //nps
     let nps = size(conds)
@@ -151,7 +156,7 @@ let runStrategy = async(ott, strategy, funGetSeries, opt = {}) => {
 
     //check
     if (!isfun(funGetSeries)) {
-        throw new Error(`funGetSeries is not a function`)
+        throw new Error(`invalid funGetSeries: must be a function`)
     }
 
     //bu, 依基礎單位定每單名義(settings.unit), 未給(undefined或null)為null, 給了而無效於此throw(先於任何進場)
@@ -180,8 +185,14 @@ let runStrategy = async(ott, strategy, funGetSeries, opt = {}) => {
     let arrOhlc = await funGetSeries(keyOhlc)
     // console.log('arrOhlc', arrOhlc, last(arrOhlc))
 
+    //check, K線須依時間嚴格遞增(先於取各條件序列與任何進場)
+    chkOhlcTime(arrOhlc, 'series of strategy.keyOhlc')
+
+    //alignTime, 將因子序列之時間對位至K線(同一時刻而時差寫法不同者改為K線之寫法), 其後皆以K線之時間為鍵
+    let alignTime = buildAlignBarTime(map(arrOhlc, 'time'))
+
     //因conds需要各時間點都有值才能做交集判斷, 所以須提取各conds所需數據且皆為同起訖時間之長度
-    let kpTimeNum = {} //儲存各數據之全部數據時間, 若出現相同數據時間就+1, 若該時間內累計數字等同於數據種數, 就代表該時間為全部數據皆有之時間
+    let kpTimeNum = {} //儲存各數據之全部數據時間, 值為有該時間之條件數(同一條件之序列內重複之時間只計1次, 否則重複列會替缺該時間之另一條件充數), 等同於條件數者為全部數據皆有之時間
     let kpArrParams = new Map() //儲存各數據, 鍵為cond.key(外部值, 故用Map: 以物件儲存時'constructor'等原型鏈上之名稱會被視為已有而把數據寫到全域物件上)
     await pmSeries(conds, async (p) => {
 
@@ -195,21 +206,33 @@ let runStrategy = async(ott, strategy, funGetSeries, opt = {}) => {
         }
         let kpParam = kpArrParams.get(p.key)
 
+        //tsSeen, 本條件之序列已計入之時間
+        let tsSeen = new Set()
+
         //save
         each(arr, (v) => {
             //v.time
             //v.param
 
-            //save param
-            kpParam[v.time] = v.param
+            //time
+            let time = alignTime(v.time)
+
+            //save param, 重複之時間取最後一筆(同快速評估)
+            kpParam[time] = v.param
+
+            //check
+            if (tsSeen.has(time)) {
+                return true //跳出換下一個
+            }
+            tsSeen.add(time)
 
             //default
-            if (!haskey(kpTimeNum, v.time)) {
-                kpTimeNum[v.time] = 0
+            if (!haskey(kpTimeNum, time)) {
+                kpTimeNum[time] = 0
             }
 
             //add 1
-            kpTimeNum[v.time] += 1
+            kpTimeNum[time] += 1
 
         })
         // console.log('kpArrParams', kpArrParams)
@@ -266,8 +289,8 @@ let runStrategy = async(ott, strategy, funGetSeries, opt = {}) => {
             let bs = []
             each(conds, (cond, kcond) => {
 
-                //y, 儲存值
-                let y = kpArrParams.get(cond.key)[time]
+                //y, 儲存值, 缺值(null、空字串等不能轉為有限數者)為NaN, 其大於與小於皆不成立
+                let y = toNum(kpArrParams.get(cond.key)[time])
                 // console.log(time, cond.key, 'y', y)
 
                 //gt, th, isOr, 已檢測與轉型
@@ -290,6 +313,11 @@ let runStrategy = async(ott, strategy, funGetSeries, opt = {}) => {
             let okOr = bsOr.length === 0 || bsOr.some((v) => v.b) //沒有 or 條件 → 不約束; 有則至少一個須真
             bTrigger = okAnd && okOr
 
+        }
+
+        //check, 該棒Close為缺值者無成交價, 不進場(若照算則止盈止損價為0, 會以0成交)
+        if (bTrigger && Number.isNaN(toNum(v.Close))) {
+            return true //跳出換下一個
         }
 
         let bLong = false

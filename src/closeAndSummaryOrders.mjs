@@ -10,12 +10,12 @@ import cint from 'wsemi/src/cint.mjs'
 import getTimeDiff from 'wsemi/src/getTimeDiff.mjs'
 import fsIsFolder from 'wsemi/src/fsIsFolder.mjs'
 import WDataTdprovide from 'w-data-tdprovide/src/WDataTdprovide.mjs'
-import calcOrders from './calcOrders.mjs'
+import calcOrders, { chkOrders } from './calcOrders.mjs'
 import calcSummary from './calcSummary.mjs'
 import { genReportHtml } from './genReportCore.mjs'
 import { parseBarTime } from './barTime.mjs'
 import { parseNumReq } from './parseSettings.mjs'
-import { writeText, toJson } from './writeOutput.mjs'
+import { writeText, toJson, chkFdTest } from './writeOutput.mjs'
 
 
 /**
@@ -26,12 +26,13 @@ import { writeText, toJson } from './writeOutput.mjs'
  * timeOhlcStart與timeOhlcEnd須為不帶時差之秒時間字串'YYYY-MM-DDTHH:mm:ss'(wsemi istime，日期須存在；同w-data-tdprovide讀取數據所收之寫法)，否則reject(訊息為`invalid timeOhlcStart: must be a time string 'YYYY-MM-DDTHH:mm:ss'`或timeOhlcEnd)
  * 區間檢查: 兩時刻之差以wsemi getTimeDiff計(牆鐘差，每日固定86400秒、不受時區之日光節約影響)；未給opt.intervalSec時timeOhlcStart至timeOhlcEnd之時數(截斷為整數小時)須為4之倍數；給opt.intervalSec時兩者相差之毫秒數須為opt.intervalSec×1000之整數倍(1小時、日線等任何週期；不檢查與K線資料之實際間距)，不合即reject(訊息為`invalid timeOhlcEnd: must be timeOhlcStart plus a multiple of 4 hours`或`… of opt.intervalSec seconds`)
  * opt.intervalSec與opt.timeBasis另交給calcSummary(timeBasis為'span'時dayHold、btDays及其衍生欄位改依每根時長計，見calcOrdersRatio與calcOrdersSummary；此時timeOhlcEnd須為末根K線之開盤時刻，傳入窗之結束時刻會多算一根)；未給或'open'時摘要不變，只給opt.intervalSec亦不變
- * fdTest為寫入目標，須為有效路徑字串(wsemi chkPath，不可純空白)，無效即reject而不改用其他位置(即使三個write選項皆為false)；任一檔案寫出失敗時reject，訊息為`invalid fdTest: must allow writing files`(不含路徑，系統錯誤碼設於錯誤之code)
+ * fdTest為寫入目標，須為有效路徑字串(wsemi chkPath，不可純空白)，無效即reject而不改用其他位置(即使三個write選項皆為false)；為相對路徑者於呼叫時即依當時之工作目錄解析；任一檔案寫出失敗時reject，訊息為`invalid fdTest: must allow writing files`(不含路徑，系統錯誤碼設於錯誤之code)
+ * 所要寫出之orders.json、summary.json、report.html任一即為本次讀入之數據檔(fdOhlc與fdParam第1層之全部json檔，不只所用到之序列)時，於讀取數據與寫檔之前reject而不寫出任何檔案，訊息為`invalid fdTest: must be a folder where orders.json is a file other than the data files in fdOhlc`(檔名為該輸出檔，資料夾為fdOhlc或fdParam)，以檔案身分判斷(相對路徑、大小寫、硬連結等同一檔之他種寫法亦然)；write選項為false而不寫出之檔不檢
  * 於Windows上，目標檔正被其他程式開啟時亦視為寫出失敗；此時結算與摘要已算完但不會回傳，先寫出之檔案保留，關閉該程式後重新執行即可
  * ordersSubmit之訂單含無法序列化為JSON之值(BigInt、循環參考、toJSON拋錯等)時reject而不寫出任何檔案，訊息為`invalid ordersSubmit: must be serializable to JSON`；三個write選項皆為false時不序列化，不因此reject
  * opt.writeOrders、opt.writeSummary、opt.writeReport非布林者用預設true
  * uIni收數字或數字字串並轉為Number(其後只用轉換值)
- * fdOhlc或fdParam非資料夾、uIni非正數(含Infinity)、keyOhlc非有效字串、ordersSubmit非陣列、fdTest無效、timeOhlcStart或timeOhlcEnd非秒時間字串或區間檢查不合、opt.intervalSec給了而非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis給了而非'open'或'span'、timeBasis為'span'而未給opt.intervalSec時reject，且先於讀取數據與寫檔
+ * fdOhlc或fdParam非資料夾、uIni非正數(含Infinity)、keyOhlc非有效字串、ordersSubmit非陣列或其任一單之mode非'long'或'short'、priceStart有值而非正數(訊息為`invalid ordersSubmit[索引].mode: must be one of 'long', 'short'`、`invalid ordersSubmit[索引].priceStart: must be a positive number`)、fdTest無效、timeOhlcStart或timeOhlcEnd非秒時間字串或區間檢查不合、opt.intervalSec給了而非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis給了而非'open'或'span'、timeBasis為'span'而未給opt.intervalSec時reject，且先於讀取數據與寫檔；所讀K線之time重複或倒序(訊息為`invalid arrOhlc: must be in strictly increasing order of time`)、帶與不帶時差混用(訊息為`invalid arrOhlc: times must be all with or all without a time offset`)時reject，且先於寫檔
  *
  * Unit Test: {@link https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs Github}
  * @function
@@ -112,12 +113,14 @@ let closeAndSummaryOrders = async (ott, fdOhlc, fdParam, uIni, timeOhlcStart, ti
     if (!isarr(ordersSubmit)) {
         throw new Error(`invalid ordersSubmit: must be an array`)
     }
+    chkOrders(ordersSubmit, 'ordersSubmit')
 
     //fdTest, 寫入目標, 無效即拒絕(先於讀取數據)
     let msgPath = chkPath(fdTest, 'fdTest', { nonBlank: true })
     if (msgPath) {
         throw new Error(msgPath)
     }
+    fdTest = path.resolve(fdTest) //於此解析為絕對路徑, 其後之檢查與寫入皆用之(執行中工作目錄改變不影響)
 
     //bt, 每根時長與時間口徑, 給了而無效於此throw(先於讀取數據與寫檔)
     let bt = parseBarTime(opt, 'opt')
@@ -153,6 +156,9 @@ let closeAndSummaryOrders = async (ott, fdOhlc, fdParam, uIni, timeOhlcStart, ti
         // console.log('m', m)
 
     }
+
+    //check, 輸出檔即為本次讀入之數據檔時會覆寫數據, 故於讀取數據與寫檔之前拒絕
+    chkFdTest(fdTest, { writeOrders, writeSummary, writeReport }, { fdOhlc, fdParam })
 
     //funGetSeries
     let funGetSeries = await wdp.buildGetTimeSeriesByTimeRange(timeOhlcStart, timeOhlcEnd)

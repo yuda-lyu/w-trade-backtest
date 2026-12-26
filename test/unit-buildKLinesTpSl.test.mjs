@@ -72,6 +72,26 @@ describe('buildKLinesTpSl', function() {
         assert.deepStrictEqual(Object.keys(r.bars), [t04, t08, t12])
     })
 
+    it('K線之時間重複、倒序或帶與不帶時差混用時, 於建立任何內容之前reject; opt.tps或opt.modes為空陣列者亦然, 既有之快取檔不變', async function() {
+        //規格: 規則帳本R-BAR-01
+        let { fdOhlc, fdParam } = buildFdOhlc('bkts-seq')
+        let fpJson = path.resolve(fdTmp, 'bkts-seq', 'kltpsl.json')
+        let [a, b] = buildArrOhlc()
+        let msgOrder = 'invalid arrOhlc: must be in strictly increasing order of time'
+        for (let [arr, message] of [[[a, { ...a, Close: 101 }], msgOrder], [[b, a], msgOrder], [[a, { ...b, time: `${b.time}Z` }], 'invalid arrOhlc: times must be all with or all without a time offset']]) {
+            fs.writeFileSync(path.resolve(fdOhlc, 'btc.json'), JSON.stringify(arr), 'utf8')
+            fs.writeFileSync(fpJson, 'OLD', 'utf8')
+            for (let o of [{}, { tps: [] }, { modes: [] }, { tps: [], modes: [] }]) {
+                await assert.rejects(buildKLinesTpSl(fdOhlc, fdParam, fpJson, { keyOhlc: 'btc', ts: t00, te: '2020-01-02T00:00:00', ...o }), { message }, JSON.stringify(o))
+                assert.strictEqual(fs.readFileSync(fpJson, 'utf8'), 'OLD')
+            }
+        }
+        //對照: 次序無誤者, 空陣列仍可用(只有各根之close)
+        fs.writeFileSync(path.resolve(fdOhlc, 'btc.json'), JSON.stringify([a, b]), 'utf8')
+        let r = await buildKLinesTpSl(fdOhlc, fdParam, fpJson, { keyOhlc: 'btc', ts: t00, te: t20, tps: [] })
+        assert.deepStrictEqual(r.bars, { [t00]: { close: 100 }, [t04]: { close: 105 } })
+    })
+
     it('fdOhlc非資料夾時reject', async function() {
         let { fdParam } = buildFdOhlc('bkts-invalid')
         let fdOhlc = path.resolve(fdTmp, 'bkts-invalid', 'none')
@@ -104,9 +124,31 @@ describe('buildKLinesTpSl', function() {
         let { fdOhlc, fdParam } = buildFdOhlc('bkts-invalid3')
         let fpJson = path.resolve(fdTmp, 'bkts-invalid3', 'kltpsl.json')
         await assert.rejects(buildKLinesTpSl(fdOhlc, fdParam, '', { keyOhlc: 'btc', ts: t00, te: t20 }), { message: `invalid fpJson: must be a non-empty string` })
-        await assert.rejects(buildKLinesTpSl(fdOhlc, fdParam, fpJson, { ts: t00, te: t20 }), { message: `invalid opt.keyOhlc` })
-        await assert.rejects(buildKLinesTpSl(fdOhlc, fdParam, fpJson, { keyOhlc: 'btc', ts: 'x', te: t20 }), { message: `invalid opt.ts` })
-        await assert.rejects(buildKLinesTpSl(fdOhlc, fdParam, fpJson, { keyOhlc: 'btc', ts: t00, te: 'x' }), { message: `invalid opt.te` })
+        await assert.rejects(buildKLinesTpSl(fdOhlc, fdParam, fpJson, { ts: t00, te: t20 }), { message: `invalid opt.keyOhlc: must be a non-empty string` })
+        await assert.rejects(buildKLinesTpSl(fdOhlc, fdParam, fpJson, { keyOhlc: 'btc', ts: 'x', te: t20 }), { message: `invalid opt.ts: must be a time string 'YYYY-MM-DDTHH:mm:ss'` })
+        await assert.rejects(buildKLinesTpSl(fdOhlc, fdParam, fpJson, { keyOhlc: 'btc', ts: t00, te: 'x' }), { message: `invalid opt.te: must be a time string 'YYYY-MM-DDTHH:mm:ss'` })
+        assert.strictEqual(fs.existsSync(fpJson), false)
+    })
+
+    it('opt.ts晚於opt.te時reject, 先於讀取數據與寫檔, 既有之快取檔不變; 兩者相同者可用', async function() {
+        //規格: 規則帳本R-KL-01
+        let { fdOhlc, fdParam } = buildFdOhlc('bkts-order2')
+        let fpJson = path.resolve(fdTmp, 'bkts-order2', 'kltpsl.json')
+        let opt = { keyOhlc: 'btc', tps: [5], modes: ['long'] }
+        await buildKLinesTpSl(fdOhlc, fdParam, fpJson, { ...opt, ts: t00, te: t20 })
+        let before = fs.readFileSync(fpJson, 'utf8')
+        let msg = { message: 'invalid opt.te: must be >= opt.ts' }
+        for (let [ts, te] of [[t20, t00], [t04, t00], ['2020-01-01T00:00:01', t00], ['2021-01-01T00:00:00', t20]]) {
+            await assert.rejects(buildKLinesTpSl(fdOhlc, fdParam, fpJson, { ...opt, ts, te }), msg)
+        }
+        assert.strictEqual(fs.readFileSync(fpJson, 'utf8'), before)
+        //先於讀取數據: 數據檔毀損時仍為同一訊息
+        fs.writeFileSync(path.resolve(fdOhlc, 'btc.json'), '[{', 'utf8')
+        await assert.rejects(buildKLinesTpSl(fdOhlc, fdParam, fpJson, { ...opt, ts: t20, te: t00 }), msg)
+        //邊界: 起訖相同者取得該根
+        let r2 = buildFdOhlc('bkts-order3')
+        let r = await buildKLinesTpSl(r2.fdOhlc, r2.fdParam, path.resolve(fdTmp, 'bkts-order3', 'c.json'), { ...opt, ts: t04, te: t04 })
+        assert.deepStrictEqual(Object.keys(r.bars), [t04])
     })
 
 })

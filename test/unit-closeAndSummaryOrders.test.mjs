@@ -71,6 +71,43 @@ describe('closeAndSummaryOrders', function() {
         assert.strictEqual(fs.existsSync(fdTest), false)
     })
 
+    it('任一單之mode非long或short、priceStart非正數時reject, 先於讀取數據、改寫訂單與寫檔; 訊息以ordersSubmit指明', async function() {
+        //規格: 規則帳本R-COND-01、R-MISS-02; 以毀損之數據檔證檢查先於讀取數據
+        let fdData = path.resolve(fdTmp, 'bad-order')
+        fs.mkdirSync(fdData, { recursive: true })
+        fs.writeFileSync(path.resolve(fdData, 'btc.json'), '[{', 'utf8')
+        let fdTest = path.resolve(fdTmp, 'bad-order-result')
+        let run = (os) => closeAndSummaryOrders(ott, fdData, fdData, 1000, t00, t20, 'btc', os, fdTest)
+        let good = () => buildOrder('long', t00, 100, 105, 97)
+        let cases = [
+            [{ mode: 'Long' }, `invalid ordersSubmit[1].mode: must be one of 'long', 'short'`],
+            [{ mode: undefined }, `invalid ordersSubmit[1].mode: must be one of 'long', 'short'`],
+            [{ priceStart: 0 }, 'invalid ordersSubmit[1].priceStart: must be a positive number'],
+            [{ priceStart: '-3' }, 'invalid ordersSubmit[1].priceStart: must be a positive number'],
+        ]
+        for (let [p, message] of cases) {
+            let os = [good(), { ...good(), ...p }]
+            let snap = structuredClone(os)
+            await assert.rejects(run(os), { message })
+            assert.deepStrictEqual(os, snap)
+        }
+        //對照: 各單皆有效者確會讀取數據(毀損而以他訊息reject)
+        await assert.rejects(run([good(), good()]), (err) => !err.message.includes('ordersSubmit'))
+        assert.strictEqual(fs.existsSync(fdTest), false)
+    })
+
+    it('沒有任何訂單時照常輸出三檔', async function() {
+        //規格: 規則帳本R-OUT-08(零筆訂單之報告須能完整呈現)
+        let fdData = path.resolve(fdTmp, 'none')
+        fs.mkdirSync(fdData, { recursive: true })
+        fs.writeFileSync(path.resolve(fdData, 'btc.json'), JSON.stringify(buildArrOhlc()), 'utf8')
+        let fdTest = path.resolve(fdTmp, 'none-result')
+        await closeAndSummaryOrders(ott, fdData, fdData, 1000, t00, t20, 'btc', [], fdTest)
+        assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.resolve(fdTest, 'orders.json'), 'utf8')), [])
+        assert.strictEqual(JSON.parse(fs.readFileSync(path.resolve(fdTest, 'summary.json'), 'utf8')).summary.numTrade, 0)
+        assert.ok(fs.readFileSync(path.resolve(fdTest, 'report.html'), 'utf8').includes('let orders = []'))
+    })
+
     it('fdTest與其他參數同時無效時先報fdTest: 先於opt之檢查、區間檢查與讀取數據', async function() {
         //規格: 規則帳本R-OUT-01(寫入目標先於讀取數據檢查)
         let fdData = path.resolve(fdTmp, 'order')

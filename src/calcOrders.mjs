@@ -1,23 +1,53 @@
 import each from 'lodash-es/each.js'
-import sortBy from 'lodash-es/sortBy.js'
+import get from 'lodash-es/get.js'
 import dig from 'wsemi/src/dig.mjs'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
 import haskey from 'wsemi/src/haskey.mjs'
+import { chkOhlcTime, cmpBarTime, sortByBarTime } from './barTime.mjs'
+import { parseMode } from './parseCond.mjs'
 import { readNumOpt } from './parseSettings.mjs'
+import toNum from './toNum.mjs'
+
+
+/**
+ * 檢測各訂單之方向與進場價(內部用, 不入聚合入口與文件)
+ *
+ * 供calcOrders與closeAndSummaryOrders(先於讀取數據)共用；mode非'long'或'short'時throw，訊息為`invalid ${name}[索引].mode: must be one of 'long', 'short'`：其餘值若當作做空結算，會得到反向之損益而不報錯
+ * priceStart有值而非正數時throw，訊息為`invalid ${name}[索引].priceStart: must be a positive number`：其為損益之分母，0得NaN或Infinity，負數得反向之損益；缺值者(見toNum)不在此列，該單不結算而維持未平倉
+ *
+ * @function
+ * @param {Array} orders 輸入下單陣列
+ * @param {String} name 輸入錯誤訊息所用之名稱字串，索引為該單於orders之位置
+ * @returns {undefined} 無回傳，無效時throw
+ * @example
+ *
+ * chkOrders([{ mode: 'long', priceStart: 100 }], 'orders')
+ *
+ */
+let chkOrders = (orders, name) => {
+    each(orders, (o, i) => {
+        parseMode(get(o, 'mode'), `${name}[${i}].mode`)
+        if (toNum(get(o, 'priceStart')) <= 0) {
+            throw new Error(`invalid ${name}[${i}].priceStart: must be a positive number`)
+        }
+    })
+}
 
 
 /**
  * 結算訂單，依K線序列判斷各下單之止盈止損觸發並計算盈虧
  *
- * 各單僅檢查time大於timeStart之K棒，long以Low<=priceStopLoss先判止損、High>=priceTakeProfit判止盈，short以High>=priceStopLoss先判止損、Low<=priceTakeProfit判止盈
+ * 各單僅檢查time晚於timeStart之K棒(以時刻比較，兩者之時差寫法可不同；一帶一不帶時差者無從得知時刻，依字串比較；任一非字串者不略過該根)，long以Low<=priceStopLoss先判止損、High>=priceTakeProfit判止盈，short以High>=priceStopLoss先判止損、Low<=priceTakeProfit判止盈
+ * High或Low為缺值(null、undefined、空字串與其他不能轉為有限數者；數字字串不是缺值，轉為Number後比較)之K棒，用到該值之判定視為未觸發，另一側照常；priceStopLoss或priceTakeProfit為缺值者該側不觸發；priceStart為缺值之單不結算而維持未平倉
  * long盈虧為uTrade*(priceEnd/priceStart)-uTrade-2*uFee，short盈虧為(priceStart-priceEnd)*(uTrade/priceStart)-2*uFee
- * 依timeStart排序逐單累計uCumuProfitOrLoss與uEquity(自uIni起算)，modeResult為盈虧<0時'loss'否則'profit'，未觸發止盈止損者維持原單(未平倉)
+ * 依timeStart之時刻排序(同一時刻者依所給次序)逐單累計uCumuProfitOrLoss與uEquity(自uIni起算)，modeResult為盈虧<0時'loss'否則'profit'，未觸發止盈止損者維持原單(未平倉)
  * opt.uIni須為正數，收數字或數字字串並轉為Number(其後只用轉換值)；未給(undefined或null)為1000；給了而無效時reject且先於改寫任何訂單，訊息為`invalid opt.uIni: must be a positive number`
+ * 任一單之mode非'long'或'short'、priceStart有值而非正數(訊息為`invalid orders[索引].mode: must be one of 'long', 'short'`、`invalid orders[索引].priceStart: must be a positive number`，索引為該單於orders之位置)、或arrOhlc之time重複或倒序(訊息為`invalid arrOhlc: must be in strictly increasing order of time`)、帶與不帶時差混用(訊息為`invalid arrOhlc: times must be all with or all without a time offset`)時reject，且先於改寫任何訂單
  *
  * Unit Test: {@link https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs Github}
  * @function
- * @param {Array} arrOhlc 輸入K線陣列，各元素需含time、High、Low欄位
- * @param {Array} orders 輸入下單陣列，各元素需含mode('long'或'short')、timeStart、priceStart、uTrade、priceTakeProfit、priceStopLoss、uFee欄位
+ * @param {Array} arrOhlc 輸入K線陣列，各元素需含time、High、Low欄位，且依時間由小至大排序而不重複
+ * @param {Array} orders 輸入下單陣列，各元素需含mode('long'或'short')、timeStart、priceStart(正數)、uTrade、priceTakeProfit、priceStopLoss、uFee欄位
  * @param {Object} [opt={}] 輸入設定物件，預設{}
  * @param {Number|String} [opt.uIni=1000] 輸入初始資金正數或數字字串，預設1000
  * @returns {Promise} 回傳Promise，resolve為結算後訂單陣列
@@ -73,10 +103,14 @@ let calcOrders = async(arrOhlc, orders, opt = {}) => {
     //uIni, 給了而無效於此throw(先於改寫任何訂單), 數字字串轉為Number(以原字串累加時為字串相接)
     let uIni = readNumOpt(getOptReader('w-trade-backtest calcOrders', opt), 'uIni', 1000, 'p')
 
-    //sortBy, 已或未平倉訂單一定有timeStart欄位
-    orders = sortBy(orders, 'timeStart')
+    //check, 各單之方向與進場價, 及K線時間之次序, 皆先於改寫任何訂單
+    chkOrders(orders, 'orders')
+    chkOhlcTime(arrOhlc, 'arrOhlc')
 
-    //kpOhlc
+    //sortByBarTime, 已或未平倉訂單一定有timeStart欄位; 依時刻排序, 次一單方可略過前一單已略過之K線
+    orders = sortByBarTime(orders, 'timeStart')
+
+    //kpOhlc, 只取判定所用之時間、最高與最低價, 後兩者為缺值(null、空字串等不能轉為有限數者)時為NaN, 用到該值之判定不成立(直接比較時null與空字串會被當成0)
     let kpOhlc = {}
     each(arrOhlc, (v) => {
         // console.log('v', v)
@@ -91,7 +125,7 @@ let calcOrders = async(arrOhlc, orders, opt = {}) => {
         //   NumberOfTrades: 634069,
         //   TakerBuyBaseAssetVolume: 28908.4413,
         //   TakerBuyQuoteAssetVolume: 111187066.78764
-        kpOhlc[v['time']] = v
+        kpOhlc[v['time']] = { time: v['time'], High: toNum(v['High']), Low: toNum(v['Low']) }
     })
     // console.log('kpOhlc', kpOhlc)
 
@@ -101,10 +135,19 @@ let calcOrders = async(arrOhlc, orders, opt = {}) => {
     let uCumuProfitOrLoss = 0
     each(orders, (o, ko) => {
 
+        //check, 進場價為缺值者無成交價, 不結算(維持未平倉)
+        if (Number.isNaN(toNum(o.priceStart))) {
+            return true //跳出換下一個
+        }
+
+        //priceStopLoss, priceTakeProfit, 判定用之止損與止盈價, 缺值者為NaN而該側不觸發(出場價不會是缺值)
+        let priceStopLoss = toNum(o.priceStopLoss)
+        let priceTakeProfit = toNum(o.priceTakeProfit)
+
         each(kpOhlc, (g) => {
 
-            //check, 小於等於下單時間不計算
-            if (g['time'] <= o.timeStart) {
+            //check, 小於等於下單時間不計算, 以時刻比較(訂單與K線之時差寫法可不同); 任一非字串者無從比較, 不略過
+            if (typeof g['time'] === 'string' && typeof o.timeStart === 'string' && cmpBarTime(g['time'], o.timeStart) <= 0) {
                 delete kpOhlc[g['time']]
                 return true //跳出換下一個
             }
@@ -112,7 +155,7 @@ let calcOrders = async(arrOhlc, orders, opt = {}) => {
 
             if (o.mode === 'long') {
 
-                if (g.Low <= o.priceStopLoss) { //先偵測出現止損
+                if (g.Low <= priceStopLoss) { //先偵測出現止損
                     //止損
                     o.timeEnd = g['time']
                     o.priceEnd = o.priceStopLoss
@@ -127,7 +170,7 @@ let calcOrders = async(arrOhlc, orders, opt = {}) => {
                     kpOrders[ko] = o
                     return false //跳出
                 }
-                if (g.High >= o.priceTakeProfit) { //後偵測出現止盈
+                if (g.High >= priceTakeProfit) { //後偵測出現止盈
                     //止盈
                     o.timeEnd = g['time']
                     o.priceEnd = o.priceTakeProfit
@@ -146,7 +189,7 @@ let calcOrders = async(arrOhlc, orders, opt = {}) => {
             }
             else { //short
 
-                if (g.High >= o.priceStopLoss) { //先偵測出現止損
+                if (g.High >= priceStopLoss) { //先偵測出現止損
                     //止損
                     o.timeEnd = g['time']
                     o.priceEnd = o.priceStopLoss
@@ -161,7 +204,7 @@ let calcOrders = async(arrOhlc, orders, opt = {}) => {
                     kpOrders[ko] = o
                     return false //跳出
                 }
-                if (g.Low <= o.priceTakeProfit) { //後偵測出現止盈
+                if (g.Low <= priceTakeProfit) { //後偵測出現止盈
                     //止盈
                     o.timeEnd = g['time']
                     o.priceEnd = o.priceTakeProfit
@@ -205,4 +248,5 @@ let calcOrders = async(arrOhlc, orders, opt = {}) => {
 }
 
 
+export { chkOrders }
 export default calcOrders

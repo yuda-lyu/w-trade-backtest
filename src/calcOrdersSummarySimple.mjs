@@ -13,7 +13,7 @@ import dig from 'wsemi/src/dig.mjs'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
 import isbol from 'wsemi/src/isbol.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
-import { parseBarTime, calcBtDays } from './barTime.mjs'
+import { parseBarTime, cmpBarTime, accumByBarTime, calcBtDays } from './barTime.mjs'
 import { parseNumReq } from './parseSettings.mjs'
 
 /**
@@ -25,6 +25,7 @@ import { parseNumReq } from './parseSettings.mjs'
  * uIni收數字或數字字串並轉為Number(其後只用轉換值，同完整版)，非正數(含Infinity)時throw(訊息為`invalid uIni: must be a positive number`；1.1.70以前之簽章為calcOrdersSummarySimple(ott, uIni, …)，舊呼叫之第一參數為函數亦以此訊息throw，不靜默錯位)
  * opt.intervalSec非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis非'open'或'span'、或為'span'而未給opt.intervalSec時throw
  * btDays以兩標籤之差計(同完整版，見calcOrdersSummary)
+ * 訂單之排序與持倉之累計依時刻(同完整版)
  * 不算drawdown、夏普值與累計曲線
  *
  * Unit Test: {@link https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs Github}
@@ -88,7 +89,7 @@ let calcOrdersSummarySimple = (uIni, ordersAll, timeOhlcStart, timeOhlcEnd, opt 
     //  opt.skipSort: 呼叫端保證 ordersAll 已依 timeStart 升序時可跳過 slice+sort(熱路徑省數千筆排序); 預設 false 維持原行為。
     let skipSort = getOptReader('w-trade-backtest calcOrdersSummarySimple', opt)('skipSort', false, isbol, 'a boolean', 'false')
     if (!skipSort) {
-        ordersAll = ordersAll.slice().sort((a, b) => a.timeStart < b.timeStart ? -1 : (a.timeStart > b.timeStart ? 1 : 0))
+        ordersAll = ordersAll.slice().sort((a, b) => cmpBarTime(a.timeStart, b.timeStart))
     }
 
     let numTrade = ordersAll.length
@@ -97,24 +98,19 @@ let calcOrdersSummarySimple = (uIni, ordersAll, timeOhlcStart, timeOhlcEnd, opt 
     let uEquityFinal = '' //無已平倉時 '' (對齊原版 _.get 預設)
 
     //持倉變化事件: 下單 +uTrade, 平倉 -uTrade (long/short 皆 +1, 都佔用倉位)
-    let delta = new Map()
+    let deltas = []
     for (let o of ordersAll) {
         if (isestr(o.modeResult)) {
             numTradeFin++
             if (o.modeResult === 'profit') nWin++
             uEquityFinal = o.uEquity //依 timeStart 序, 最後一筆已平倉者勝出 = 原版 ordersFin[last].uEquity
         }
-        delta.set(o.timeStart, (delta.get(o.timeStart) || 0) + o.uTrade)
-        if (isestr(o.timeEnd)) delta.set(o.timeEnd, (delta.get(o.timeEnd) || 0) - o.uTrade)
+        deltas.push([o.timeStart, o.uTrade])
+        if (isestr(o.timeEnd)) deltas.push([o.timeEnd, -o.uTrade])
     }
 
-    //累計持倉(各時刻) → 各訂單 timeStart 時刻取 max abs = 最大同時持倉
-    let times = [...delta.keys()].sort()
-    let cum = 0
-    let cumAt = new Map()
-    for (let t of times) {
-        cum += delta.get(t); cumAt.set(t, cum)
-    }
+    //累計持倉(各時刻, 與完整版共用) → 各訂單 timeStart 時刻取 max abs = 最大同時持倉
+    let cumAt = accumByBarTime(deltas)
     let uTradeAllMax = 0
     let rTradeAllMax = '' //無訂單(峰值從未更新)時維持'' (對齊原版初始值語義, 原版僅於uTradeAllMax被更新時賦值)
     for (let o of ordersAll) {

@@ -1,21 +1,20 @@
 import map from 'lodash-es/map.js'
-import sortBy from 'lodash-es/sortBy.js'
 import dig from 'wsemi/src/dig.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import calcOrdersRatio from './calcOrdersRatio.mjs'
 import calcOrdersSummary from './calcOrdersSummary.mjs'
-import { parseBarTime } from './barTime.mjs'
+import { parseBarTime, chkTimeRange, sortByBarTime } from './barTime.mjs'
 import { parseNumReq } from './parseSettings.mjs'
 
 
 /**
  * 基於全部交易單重算累積收益並統計回測摘要
  *
- * 依timeStart排序後重算各已平倉單之uEquity、uCumuProfitOrLoss與rCumuProfitOrLoss(多策略各自結算後合併重算用)
+ * 依timeStart之時刻排序(時差寫法可不同，同一時刻者依所給次序)後重算各已平倉單之uEquity、uCumuProfitOrLoss與rCumuProfitOrLoss(多策略各自結算後合併重算用)
  * 再執行calcOrdersRatio與calcOrdersSummary，並附加timeTest、timeOhlcStart、timeOhlcEnd、uIni欄位
  * opt.intervalSec與opt.timeBasis原樣交給calcOrdersRatio與calcOrdersSummary(timeBasis為'span'時dayHold、btDays及其衍生欄位改依每根時長計，timeOhlcEnd須為末根K線之開盤時刻，見兩函數)
  * uIni收數字或數字字串並轉為Number(其後只用轉換值，摘要之uIni亦為轉換值)
- * uIni非正數(含Infinity)時reject(訊息為`invalid uIni: must be a positive number`)，timeOhlcStart、timeOhlcEnd非有效字串時reject(訊息為`invalid timeOhlcStart: must be a non-empty string`或timeOhlcEnd)；opt.intervalSec非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis非'open'或'span'、或為'span'而未給opt.intervalSec時reject，且先於改寫任何訂單
+ * uIni非正數(含Infinity)時reject(訊息為`invalid uIni: must be a positive number`)；timeOhlcStart、timeOhlcEnd須為有效時間字串(日期須存在；不帶時差之日、秒、毫秒時間，或帶時差之秒、毫秒時間)，否則reject(訊息為`invalid timeOhlcStart: must be a time string`或timeOhlcEnd)，兩者一帶一不帶時差時亦reject(訊息為`invalid timeOhlcEnd: must be a time string with a UTC offset if and only if timeOhlcStart has one`)，不檢兩者之先後；opt.intervalSec非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis非'open'或'span'、或為'span'而未給opt.intervalSec時reject，且先於改寫任何訂單
  *
  * Unit Test: {@link https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs Github}
  * @function
@@ -82,18 +81,15 @@ let calcSummary = async(ott, uIni, orders, timeOhlcStart, timeOhlcEnd, opt = {})
 
     //uIni, 數字字串轉為Number(以原字串累加時為字串相接)
     uIni = parseNumReq(uIni, 'p', 'uIni')
-    if (!isestr(timeOhlcStart)) {
-        throw new Error(`invalid timeOhlcStart: must be a non-empty string`)
-    }
-    if (!isestr(timeOhlcEnd)) {
-        throw new Error(`invalid timeOhlcEnd: must be a non-empty string`)
-    }
+
+    //timeOhlcStart, timeOhlcEnd, 無效或一帶一不帶時差即throw(先於改寫任何訂單)
+    chkTimeRange(timeOhlcStart, timeOhlcEnd)
 
     //bt, 每根時長與時間口徑, 給了而無效於此throw(先於改寫任何訂單)
     let bt = parseBarTime(opt, 'opt')
 
-    //sortBy, 已或未平倉訂單一定有timeStart欄位
-    orders = sortBy(orders, 'timeStart')
+    //sortByBarTime, 已或未平倉訂單一定有timeStart欄位
+    orders = sortByBarTime(orders, 'timeStart')
 
     //因各策略執行已自行計算, 須基於全策略全交易單重算累積收益
     let uEquity = uIni

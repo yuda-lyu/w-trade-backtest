@@ -135,6 +135,105 @@ describe('loadKLinesTpSl', function() {
         assert.ok(approx(orders[0].uFee, 0.0005), `uFee=${orders[0].uFee}`)
     })
 
+    it('entryTimes可為任何可迭代者; 非可迭代者(數字、一般物件、未給)throw, 不當成沒有進場時間', async function() {
+        let { ordersFromBars } = loadKLinesTpSl(await buildCache('lkts-iter'))
+        assert.deepStrictEqual(ordersFromBars('long', 5, new Set([t04, t00])).map((o) => o.timeStart), [t00, t04])
+        for (let v of [undefined, null, 5, {}, { length: 1 }]) {
+            assert.throws(() => ordersFromBars('long', 5, v), TypeError)
+        }
+    })
+
+    it('快取沒有所要之方向或止盈止損組合時throw, 不當成未平倉; 訊息不含輸入值', async function() {
+        //規格: 規則帳本R-KL-02
+        let msg = { message: 'invalid mode or tpsl: must be a combination built by buildKLinesTpSl with opt.modes and opt.tps' }
+        let fd = 'lkts-combo'
+        let fpJson = await buildCache(fd)
+        let fdOhlc = path.resolve(fdTmp, fd, 'data-ohlc')
+        let fdParam = path.resolve(fdTmp, fd, 'data-param')
+        await buildKLinesTpSl(fdOhlc, fdParam, fpJson, { keyOhlc: 'btc', ts: t00, te: t20, tps: [5, 7.5], modes: ['long'] })
+        let r = loadKLinesTpSl(fpJson)
+        for (let [mode, tpsl] of [['long', 11], ['long', 5.0001], ['long', '11'], ['short', 5], ['short', 11]]) {
+            for (let ets of [[t00, t12], [t12], [], ['1999-01-01T00:00:00']]) { //與進場時間無關
+                assert.throws(() => r.ordersFromBars(mode, tpsl, ets), msg)
+                assert.throws(() => r.ordersFromBars(mode, tpsl, ets), msg) //再次查詢(已記錄查詢結果)亦同
+            }
+        }
+        //正向對照: 有建立者(含小數與數字字串)可用, 未結單仍為未平倉
+        assert.strictEqual(r.ordersFromBars('long', '5', [t00])[0].timeEnd, t04)
+        assert.strictEqual(r.ordersFromBars('long', ' 7.5 ', [t00]).length, 1)
+        assert.strictEqual(r.ordersFromBars('long', 5, [t12])[0].modeResult, '')
+        //無效之mode、tpsl維持原訊息
+        assert.throws(() => r.ordersFromBars('x', 11, [t00]), { message: `invalid mode: must be one of 'long', 'short'` })
+        assert.throws(() => r.ordersFromBars('long', 0, [t00]), { message: 'invalid tpsl: must be a positive number' })
+    })
+
+    it('快取無任何K線時依meta判定組合; 個別K線缺少該組合之結果者亦throw', function() {
+        //規格: 規則帳本R-KL-02
+        let msg = { message: 'invalid mode or tpsl: must be a combination built by buildKLinesTpSl with opt.modes and opt.tps' }
+        let fp = path.resolve(fdTmp, 'lkts-combo2', 'kltpsl.json')
+        fs.mkdirSync(path.dirname(fp), { recursive: true })
+        let load = (obj) => {
+            fs.writeFileSync(fp, JSON.stringify(obj), 'utf8')
+            return loadKLinesTpSl(fp)
+        }
+        let empty = load({ meta: { modes: ['long'], tps: [5] }, bars: {} })
+        assert.deepStrictEqual(empty.ordersFromBars('long', 5, [t00]), [])
+        assert.throws(() => empty.ordersFromBars('short', 5, [t00]), msg)
+        assert.throws(() => empty.ordersFromBars('long', 6, []), msg)
+        assert.throws(() => load({ meta: {}, bars: {} }).ordersFromBars('long', 5, []), msg)
+        //t04缺long_5
+        let part = load({ meta: { modes: ['long'], tps: [5] }, bars: { [t00]: { close: 100, long_5: { win: 1, timeEnd: t04 } }, [t04]: { close: 105 } } })
+        assert.strictEqual(part.ordersFromBars('long', 5, [t00])[0].timeEnd, t04)
+        assert.throws(() => part.ordersFromBars('long', 5, [t00, t04]), msg)
+    })
+
+    it('進場時間之結果其win不是1、0、-1時throw, 不當成止損; 數字字串照轉換值判定, 未用到之K線不影響', function() {
+        //規格: 規則帳本R-KL-03
+        let msg = { message: 'invalid fpJson: must be a cache file written by buildKLinesTpSl' }
+        let fp = path.resolve(fdTmp, 'lkts-win', 'kltpsl.json')
+        fs.mkdirSync(path.dirname(fp), { recursive: true })
+        let load = (c) => {
+            fs.writeFileSync(fp, JSON.stringify({ meta: { modes: ['long'], tps: [5] }, bars: { [t00]: { close: 100, long_5: { win: 1, timeEnd: t04 } }, [t04]: { close: 105, long_5: c } } }), 'utf8')
+            return loadKLinesTpSl(fp)
+        }
+        //JSON之null、缺漏、文字、布林、範圍外之數字
+        for (let win of [null, undefined, '', 'abc', true, 2, 0.5, -2, [1], {}]) {
+            let r = load({ win, timeEnd: t12 })
+            assert.throws(() => r.ordersFromBars('long', 5, [t04]), msg, String(win))
+            assert.throws(() => r.ordersFromBars('long', 5, [t00, t04]), msg, String(win))
+            assert.strictEqual(r.ordersFromBars('long', 5, [t00])[0].modeResult, 'profit') //未用到該根
+        }
+        //有效值: 1為止盈, 0為止損, -1為未結; 數字字串同數字
+        for (let [win, priceEnd] of [[1, 110.25], ['1', 110.25], [0, 99.75], ['0', 99.75], [-1, ''], ['-1', '']]) {
+            let o = load({ win, timeEnd: t12 }).ordersFromBars('long', 5, [t04])[0]
+            assert.strictEqual(o.priceEnd, priceEnd, `${typeof win} ${win}`)
+        }
+    })
+
+    it('進場價(close)為0或負值者維持為未結, 不論快取所存之結果; 其後各單之累計不受影響', function() {
+        //規格: 規則帳本R-MISS-02
+        let fp = path.resolve(fdTmp, 'lkts-close0', 'kltpsl.json')
+        fs.mkdirSync(path.dirname(fp), { recursive: true })
+        let blank = { timeEnd: '', priceEnd: '', modeResult: '', uProfitOrLoss: '', rProfitOrLoss: '', uCumuProfitOrLoss: '', rCumuProfitOrLoss: '', uEquity: '' }
+        for (let close of [0, -100, '0', '-5']) {
+            for (let win of [1, 0, -1]) {
+                let c = { win, timeEnd: win < 0 ? null : t08 }
+                fs.writeFileSync(fp, JSON.stringify({ meta: { modes: ['long', 'short'], tps: [5] }, bars: { [t00]: { close: 100, long_5: { win: 1, timeEnd: t04 }, short_5: { win: 1, timeEnd: t04 } }, [t04]: { close, long_5: c, short_5: c }, [t08]: { close: 100, long_5: { win: 1, timeEnd: t12 }, short_5: { win: 1, timeEnd: t12 } } } }), 'utf8')
+                let { ordersFromBars } = loadKLinesTpSl(fp)
+                for (let mode of ['long', 'short']) {
+                    let tag = `${mode} close=${close} win=${win}`
+                    let os = ordersFromBars(mode, 5, [t00, t04, t08], { uTrade: 100, uIni: 1000 })
+                    assert.strictEqual(os.length, 3, tag)
+                    assert.deepStrictEqual(Object.fromEntries(Object.keys(blank).map((k) => [k, os[1][k]])), blank, tag)
+                    assert.strictEqual(os[1].priceStart, close, tag)
+                    let ref = ordersFromBars(mode, 5, [t00, t08], { uTrade: 100, uIni: 1000 })
+                    assert.deepStrictEqual([os[0], os[2]], ref, tag)
+                    assert.strictEqual(ref[1].modeResult, 'profit')
+                }
+            }
+        }
+    })
+
     it('已結單盈虧與累計欄位與calcOrders逐欄一致', async function() {
         let fpJson = await buildCache('lkts-samewith-calcorders')
         let r = loadKLinesTpSl(fpJson)

@@ -1,7 +1,7 @@
 import assert from 'assert/strict'
 import fs from 'fs'
 import path from 'path'
-import { parseMode, parseCond } from '../src/parseCond.mjs'
+import { parseMode, parseCond, parseKeyCond } from '../src/parseCond.mjs'
 import buildKLinesTpSl from '../src/buildKLinesTpSl.mjs'
 import buildStrategyFastSession from '../src/buildStrategyFastSession.mjs'
 import genKLinesTpSl from '../src/genKLinesTpSl.mjs'
@@ -14,7 +14,7 @@ import { mulberry32, genRandomCase, t00, t04, t08, t20, buildArrOhlc, buildArrSi
 
 
 //規格來源: 規則帳本R-COND-01、R-COND-02(跨套件規格〈輸入參數之檢測機制〉§11、V19、V20), src/parseCond.mjs(內部用, 不入聚合入口)
-//  R-COND-01: mode只收'long'、'short', 條件之sym只收'>'、'<'(未給undefined為'>'), 條件之th須為有效數字(未給undefined或null為0, 數字字串轉為Number); 其餘throw/reject, 訊息固定且不含輸入值;
+//  R-COND-01: mode只收'long'、'short', 條件之sym只收'>'、'<'(未給undefined為'>'), 條件之th須為有效數字(未給undefined或null為0, 數字字串轉為Number), 條件之opr只收'and'、'or'(未給undefined或null為'and'); 其餘throw/reject, 訊息固定且不含輸入值;
 //    各入口(runStrategy、runStrategies、runStrategiesAndBacktest、快速評估、genKLinesTpSl、buildKLinesTpSl、ordersFromBars)一致, 先於讀取數據、任何進場與寫檔; runStrategies不得因逐策略之略過而吞掉
 //  R-COND-02: 條件之key以自有鍵查表, 原型鏈上之名稱('constructor'等)不視為已有
 
@@ -24,6 +24,7 @@ let fdTmp = buildFdTmp('parseCond')
 let MSG_MODE = `must be one of 'long', 'short'`
 let MSG_SYM = `must be one of '>', '<'`
 let MSG_TH = `must be a finite number`
+let MSG_OPR = `must be one of 'and', 'or'`
 
 //BAD_MODE, 給了而無效之方向(大小寫不同、同義字、空字串、非字串)
 let BAD_MODE = ['Long', 'SHORT', ' long', 'buy', '', 0, true, ['long'], Object('long'), {}]
@@ -33,6 +34,9 @@ let BAD_SYM = ['>=', '<=', 'gt', '=', '', ' > ', null, 0, true, ['>'], Object('>
 
 //BAD_TH, 給了而無效之門檻
 let BAD_TH = ['abc', '', ' ', '0x10', '1,000', '1e999', NaN, Infinity, -Infinity, true, false, 5n, {}, [], [0.5], Object(0.5), { valueOf: () => 0.5 }, () => 0.5, Symbol('x')]
+
+//BAD_OPR, 給了而無效之組合方式(大小寫不同、符號、空字串、非字串)
+let BAD_OPR = ['OR', 'And', ' or', 'xor', '||', '', 0, 1, true, false, ['or'], Object('or'), {}]
 
 //mkConds, 單一條件(只給o所列之欄)
 let mkConds = (o) => [{ key: 'sig', sym: '>', th: 0.5, opr: 'and', ...o }]
@@ -87,6 +91,33 @@ describe('交易方向與觸發條件之檢測', function() {
             for (let v of BAD_TH) {
                 assert.throws(() => parseCond({ th: v }, 'strategy.conds', 3), { message: `invalid strategy.conds[3].th: ${MSG_TH}` })
             }
+            assert.deepEqual(parseCond({ opr: null }, 'c', 0), { gt: true, th: 0, isOr: false })
+            for (let v of BAD_OPR) {
+                assert.throws(() => parseCond({ opr: v }, 'strategy.conds', 3), { message: `invalid strategy.conds[3].opr: ${MSG_OPR}` })
+            }
+        })
+
+        it('parseKeyCond: 回傳同parseCond; key非有效字串時throw, 其餘欄位無效者先報該欄位', function() {
+            assert.deepEqual(parseKeyCond({ key: 'sig' }, 'c', 0), { gt: true, th: 0, isOr: false })
+            assert.deepEqual(parseKeyCond({ key: 'sig', sym: '<', th: '2', opr: 'or' }, 'c', 0), { gt: false, th: 2, isOr: true })
+            for (let v of [undefined, null, '', 0, 5, true, [], ['sig'], {}, Object('sig')]) {
+                assert.throws(() => parseKeyCond({ key: v }, 'strategy.conds', 3), { message: 'invalid strategy.conds[3].key: must be a non-empty string' })
+            }
+            for (let v of [undefined, null, 'x', 5]) {
+                assert.throws(() => parseKeyCond(v, 'conds', 1), { message: 'invalid conds[1].key: must be a non-empty string' })
+            }
+            assert.throws(() => parseKeyCond({ sym: 'gt' }, 'conds', 1), { message: `invalid conds[1].sym: ${MSG_SYM}` })
+        })
+
+        it('runStrategies: 任一策略之條件缺key時reject而不略過該策略, 先於執行任何策略', async function() {
+            let n = 0
+            let fgs = async () => {
+                n++
+                return buildArrOhlc()
+            }
+            let ss = [buildStrategy('long', '>', 0.5), { ...buildStrategy('long', '>', 0.5), conds: [...mkConds({}), { sym: '>', th: 0.5 }] }]
+            await assert.rejects(runStrategies(ott, ss, fgs), { message: 'invalid strategies[1].conds[1].key: must be a non-empty string' })
+            assert.equal(n, 0)
         })
 
     })
@@ -149,7 +180,7 @@ describe('交易方向與觸發條件之檢測', function() {
 
     })
 
-    describe('R-COND-01: 各入口之sym與th', function() {
+    describe('R-COND-01: 各入口之sym、th與opr', function() {
 
         it('給了而無效即拒收, 訊息不含輸入值, 先於讀取數據、任何進場與寫檔; runStrategies不因逐策略之略過而吞掉', async function() {
             let { fdOhlc, fdParam } = buildFdData('entry-cond')
@@ -158,6 +189,7 @@ describe('交易方向與觸發條件之檢測', function() {
             let cases = [
                 ...BAD_SYM.map((v) => [{ sym: v }, 'sym', MSG_SYM]),
                 ...BAD_TH.map((v) => [{ th: v }, 'th', MSG_TH]),
+                ...BAD_OPR.map((v) => [{ opr: v }, 'opr', MSG_OPR]),
             ]
             for (let [o, k, msg] of cases) {
                 let counter = { n: 0 }
@@ -227,7 +259,7 @@ describe('交易方向與觸發條件之檢測', function() {
 
         it('快速評估: key非serieses之自有鍵即throw(訊息含索引而不含key), 名為原型鏈上名稱之自有序列可用', function() {
             let sess = buildStrategyFastSession({ arrOhlc: buildArrOhlc(), mode: 'long', serieses: { sig: buildArrSig() } })
-            for (let key of ['constructor', 'toString', '__proto__', 'nope', '', undefined, null]) {
+            for (let key of ['constructor', 'toString', '__proto__', 'nope', ' sig']) {
                 assert.throws(() => sess.evaluate({ conds: [...mkConds({}), ...mkConds({ key })], tp: 0.05, sl: 0.03 }), { message: 'invalid conds[1].key: must be a key of opt.serieses' })
             }
             let ref = sess.evaluate({ conds: mkConds({}), tp: 0.05, sl: 0.03 })
@@ -237,6 +269,20 @@ describe('交易方向與觸發條件之檢測', function() {
                 let ses = buildStrategyFastSession({ arrOhlc: buildArrOhlc(), mode: 'long', serieses })
                 assert.deepEqual(ses.evaluate({ conds: mkConds({ key }), tp: 0.05, sl: 0.03 }), ref)
             }
+        })
+
+        it('快速評估: key非非空字串(含未給與轉為字串後即為serieses之鍵者)即throw, 與runStrategy同一判準', async function() {
+            //R-COND-01: key須為非空字串
+            let serieses = { 'sig': buildArrSig(), '': buildArrSig(), '5': buildArrSig(), 'null': buildArrSig(), 'undefined': buildArrSig(), 'true': buildArrSig() }
+            let sess = buildStrategyFastSession({ arrOhlc: buildArrOhlc(), mode: 'long', serieses })
+            for (let key of [['sig'], new String('sig'), { toString: () => 'sig' }, 5, true, '', undefined, null]) { // eslint-disable-line no-new-wrappers -- 包裝物件亦須拒收
+                for (let withOrders of [false, true]) {
+                    assert.throws(() => sess.evaluate({ conds: [...mkConds({}), ...mkConds({ key })], tp: 0.05, sl: 0.03 }, { withOrders }), { message: 'invalid conds[1].key: must be a non-empty string' })
+                }
+                await assert.rejects(runStrategy(ott, { ...buildStrategy('long', '>', 0.5), conds: [...mkConds({}), ...mkConds({ key })] }, mkFgs()), { message: 'invalid strategy.conds[1].key: must be a non-empty string' })
+            }
+            assert.throws(() => sess.evaluate({ conds: [{ sym: '>', th: 0.5 }], tp: 0.05, sl: 0.03 }), { message: 'invalid conds[0].key: must be a non-empty string' })
+            assert.equal(sess.evaluate({ conds: mkConds({ key: '5' }), tp: 0.05, sl: 0.03 }).numTrade, 2) //對照: 內容為數字之字串可用
         })
 
         it('ordersFromBars: 進場時間以自有鍵查快取, 原型鏈上之名稱同查無而濾除', async function() {
