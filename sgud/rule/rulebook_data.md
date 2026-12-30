@@ -6,9 +6,9 @@
 
 | 編號 | 規則 | 實作 | 測試 | 狀態 |
 |---|---|---|---|---|
-| R-DATA-01 | **只讀取實際用到之數據檔**:`runStrategiesAndBacktest` 為各策略之 `keyOhlc` 與各條件之 `key`(去重),`closeAndSummaryOrders` 為 `keyOhlc`;以 w-data-tdprovide `buildGetTimeSeriesByTimeRange` 之 `opt.keys` 指定.`timeStart`、`timeEnd` 須落在這些檔之共同範圍:起始早於 K 線之起始、結束晚於任一所用檔之結束者照該套件之訊息 reject(`invalid timeStart: must be >= timeStartData`,錯誤帶 `timeStartData`;`invalid timeEnd: must be <= timeEndData`,錯誤帶 `timeEndData`).資料夾內其他檔之起訖較短、內容毀損或為空皆不影響.用到之檔存在而內容無效者整體 reject;**查無用到之檔者只略過用到它之策略**(列於 `skipped`,R-COND-04),不使全部策略失敗:`opt.keys` 任一鍵無效時該套件整批拒絕,故先逐鍵以 `getTimeSeries` 試取,只略過訊息以 `invalid key: ` 起首者,其他錯誤照拋 | `src/readSource.mjs`(`getStrategyKeys`、`buildGetSeries`;內部用)與兩入口 | `test/unit-readSource.test.mjs` | 已做 |
+| R-DATA-01 | **只讀取實際用到之數據檔**:`runStrategiesAndBacktest` 為各策略之 `keyOhlc` 與各條件之 `key`(去重),`closeAndSummaryOrders` 為 `keyOhlc`;以 w-data-tdprovide `buildGetTimeSeriesByTimeRange` 之 `opt.keys` 指定.`timeStart`、`timeEnd` 須落在這些檔之共同範圍:起始早於 K 線之起始、結束晚於任一所用檔之結束者照該套件之訊息 reject(`invalid timeStart: must be >= timeStartData`,錯誤帶 `timeStartData`;`invalid timeEnd: must be <= timeEndData`,錯誤帶 `timeEndData`).資料夾內其他檔之起訖較短、內容毀損或為空皆不影響.用到之檔存在而內容無效者整體 reject;**查無用到之檔者只略過用到它之策略**(列於 `skipped`,R-COND-04),不使全部策略失敗:給 `opt.skipMissing: true`,由該套件只略過查無者(含不可作為檔名者),其他錯誤照拋;不自行試讀,亦不比對其訊息 | `src/readSource.mjs`(`getStrategyKeys`;內部用)與兩入口 | `test/unit-readSource.test.mjs` | 已做 |
 
-**盤點指令**:`git grep -nE "buildGetSeries\(|getStrategyKeys\(|chkFdRead\(" -- src`(JSDoc 之範例除外:`buildGetSeries(` 2 站〔`runStrategiesAndBacktest`、`closeAndSummaryOrders`〕、`getStrategyKeys(` 1 站、`chkFdRead(` 6 處〔上列兩入口與 `buildKLinesTpSl` 各 2〕);`git grep -n "buildGetTimeSeriesByTimeRange(" -- src`(JSDoc 除外只在 `readSource.mjs` 1 處);`git grep -n "getTimeSeriesByTimeRange(" -- src`(`buildKLinesTpSl` 1 處,本即只取 `opt.keyOhlc`).
+**盤點指令**:`git grep -nE "getStrategyKeys\(|chkFdRead\(" -- src`(JSDoc 之範例除外:`getStrategyKeys(` 1 站、`chkFdRead(` 6 處〔上列兩入口與 `buildKLinesTpSl` 各 2〕);`git grep -n "buildGetTimeSeriesByTimeRange(" -- src`(兩入口各 1 處,皆給 `keys` 與 `skipMissing: true`);`git grep -n "getTimeSeriesByTimeRange(" -- src`(`buildKLinesTpSl` 1 處,本即只取 `opt.keyOhlc`).
 
 ## 1k. 先觸結果之計算與快取檔(R-KL-04 起)
 

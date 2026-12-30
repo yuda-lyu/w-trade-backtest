@@ -61,43 +61,5 @@ let getStrategyKeys = (strategies) => {
 }
 
 
-/**
- * 建立指定時間範圍之序列查詢函數(內部用, 不入聚合入口與文件)
- *
- * 只讀取keys所列之數據檔，起訖時間亦只由這些檔判斷：夾內未使用之檔不讀取，其起訖較短或內容無效皆不影響
- * keys內查無數據檔者(含不可作為檔名者)略過，其後以該鍵查詢時由回傳之函數reject：多策略回測時只有用到該鍵之策略列為略過，不使全部策略失敗；數據檔存在而內容無效，或起訖時間超出所用各檔之範圍者照舊reject
- *
- * @function
- * @param {Object} wdp 輸入w-data-tdprovide之數據提供器物件
- * @param {Array} keys 輸入鍵字串陣列
- * @param {String} timeStart 輸入起始秒時間字串
- * @param {String} timeEnd 輸入結束秒時間字串
- * @returns {Promise} 回傳Promise，resolve為依鍵查詢序列之async函數
- * @example
- *
- * let funGetSeries = await buildGetSeries(WDataTdprovide('./data-ohlc', './data-param'), ['btc', 'sig'], '2020-01-01T00:00:00', '2020-01-01T20:00:00')
- *
- */
-let buildGetSeries = async (wdp, keys, timeStart, timeEnd) => {
-    let ks = []
-    for (let key of keys) {
-        try {
-            await wdp.getTimeSeries(key)
-            ks.push(key)
-        }
-        catch (err) {
-            if (!isErrKey(err)) {
-                throw err
-            }
-        }
-    }
-    return wdp.buildGetTimeSeriesByTimeRange(timeStart, timeEnd, { keys: ks })
-}
-
-
-//isErrKey, 是否為查無數據檔或鍵不可作為檔名之錯誤(訊息為w-data-tdprovide所定之固定詞彙; 內部用, 不入文件)
-let isErrKey = (err) => String(get(err, 'message', '')).startsWith('invalid key: ')
-
-
-export { chkFdRead, getStrategyKeys, buildGetSeries }
-export default buildGetSeries
+export { chkFdRead, getStrategyKeys }
+export default chkFdRead

@@ -14,7 +14,7 @@ import calcSummary from './calcSummary.mjs'
 import { genReportHtml } from './genReportCore.mjs'
 import { parseBarTime } from './barTime.mjs'
 import { parseNumReq } from './parseSettings.mjs'
-import { chkFdRead, buildGetSeries } from './readSource.mjs'
+import { chkFdRead } from './readSource.mjs'
 import { writeText, toJson, chkFdTest } from './writeOutput.mjs'
 
 
@@ -160,7 +160,7 @@ let closeAndSummaryOrders = async (ott, fdOhlc, fdParam, uIni, timeOhlcStart, ti
     chkFdTest(fdTest, { writeOrders, writeSummary, writeReport }, { fdOhlc, fdParam })
 
     //funGetSeries, 只讀取keyOhlc之數據檔, 夾內其他檔之起訖較短或內容無效皆不影響
-    let funGetSeries = await buildGetSeries(wdp, [keyOhlc], timeOhlcStart, timeOhlcEnd)
+    let funGetSeries = await wdp.buildGetTimeSeriesByTimeRange(timeOhlcStart, timeOhlcEnd, { keys: [keyOhlc], skipMissing: true })
 
     //arrOhlc
     let arrOhlc = await funGetSeries(keyOhlc)

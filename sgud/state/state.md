@@ -11,6 +11,7 @@
 - 發布前複驗(2026-12-30):另寫之獨立推算程式以隨機資料 400 輪對照先觸結果、快速評估與完整流程、未平倉者之權益、結算與以另一份 K 線重算、合併起訖,皆相符;以同一程式跑改前之 `src`,只於三類刻意改變之行為不符.複驗中另修三處:沒有任何訂單者之權益與年化欄(R-SUM-02),`strategies` 與 `opt.arrOhlc` 只有一個空元素者之訊息(R-COND-01);改回舊寫法 6 項皆轉紅.
 - 報告頁以真瀏覽器(無頭)於台北、紐約兩時區開啟:部分平倉、沒有訂單、皆未平倉、日字串時間共 8 頁,皆無錯誤;日字串之訂單落在當日刻度.
 - 下游以本版試跑全套:w-trade-solve 460 案、w-trade-adaptivess 2171 案通過;w-trade-strategy 有 1 案比對舊訊息 `invalid price` 而轉紅,須改為 README〈Breaking changes〉所載之新訊息,其餘通過.
+- 其後改用 w-data-tdprovide 1.0.96 之 `opt.skipMissing`(晚於 1.1.93,行為不變):全套 429 案通過.
 - 未做:以真的檔案連結驗證(本機不能建立,以硬連結加替身;指向資料夾之連結已實測).
 
 - 較早之驗證紀錄已移至 `sgud/state/state_rounds_20261226.md`(只搬移、未改寫;需要某輪之細節時以關鍵字 Grep 該檔).
@@ -107,7 +108,7 @@
 
 | 功能 | 規則 | 現況 | 測試 | 已知缺口與待辦 |
 |---|---|---|---|---|
-| `runStrategiesAndBacktest`、`closeAndSummaryOrders` 只讀實際用到之數據檔,起訖只須落在這些檔之共同範圍;查無用到之檔者只略過用到它之策略 | R-DATA-01 | 已做(晚於 1.1.92) | `unit-readSource.test.mjs` 18 案 | 「查無」以上游訊息之字首分辨(回饋 #34);同一鍵於兩資料夾皆有檔者,K 線起始晚於 `timeStart` 時上游不拒絕(回饋 #35) |
+| `runStrategiesAndBacktest`、`closeAndSummaryOrders` 只讀實際用到之數據檔,起訖只須落在這些檔之共同範圍;查無用到之檔者只略過用到它之策略 | R-DATA-01 | 已做(晚於 1.1.92) | `unit-readSource.test.mjs` 18 案 | 「查無」由 w-data-tdprovide 1.0.96 之 `opt.skipMissing` 略過;同一鍵於兩資料夾皆有檔者,K 線起始晚於 `timeStart` 時上游不拒絕(回饋 #35) |
 | `loadKLinesTpSl` 之 `fpJson` 收檔案路徑、檔案內容(`Uint8Array`)或已解析之物件 | R-KL-04 | 已做(晚於 1.1.92) | `unit-loadKLinesTpSl.test.mjs` | 無 |
 | `buildKLinesTpSl` 之 `opt.tps`、`opt.modes` 為空陣列者取預設 | R-KL-05 | 已做(晚於 1.1.92) | `unit-buildKLinesTpSl.test.mjs` | 無 |
 | `genKLinesTpSl` 之 `opt.tp`、`opt.sl` 其一可為 `null`(不設該側) | R-KL-06 | 已做(晚於 1.1.92) | `unit-buildFirstTouch.test.mjs`、`unit-parseNumArgs.test.mjs` | 其他入口不收 `null`(刻意) |

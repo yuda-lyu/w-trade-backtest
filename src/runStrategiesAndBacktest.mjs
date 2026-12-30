@@ -7,7 +7,7 @@ import isarr1 from 'wsemi/src/isarr1.mjs'
 import WDataTdprovide from 'w-data-tdprovide/src/WDataTdprovide.mjs'
 import runStrategies from './runStrategies.mjs'
 import { genReportHtml } from './genReportCore.mjs'
-import { chkFdRead, getStrategyKeys, buildGetSeries } from './readSource.mjs'
+import { chkFdRead, getStrategyKeys } from './readSource.mjs'
 import { writeText, toJson, chkFdTest } from './writeOutput.mjs'
 
 
@@ -114,8 +114,8 @@ let runStrategiesAndBacktest = async (ott, fdOhlc, fdParam, strategies, timeStar
     //wdp
     let wdp = WDataTdprovide(fdOhlc, fdParam)
 
-    //funGetSeries, 只讀取各策略所用之數據檔, 夾內其他檔之起訖較短或內容無效皆不影響
-    let funGetSeries = await buildGetSeries(wdp, getStrategyKeys(strategies), timeStart, timeEnd)
+    //funGetSeries, 只讀取各策略所用之數據檔, 夾內其他檔之起訖較短或內容無效皆不影響; 查無數據檔之鍵於此略過, 其後以該鍵查詢時reject, 只有用到該鍵之策略列為略過
+    let funGetSeries = await wdp.buildGetTimeSeriesByTimeRange(timeStart, timeEnd, { keys: getStrategyKeys(strategies), skipMissing: true })
 
     //runStrategies
     let r = await runStrategies(ott, strategies, funGetSeries, {})
