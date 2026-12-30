@@ -285,6 +285,25 @@ describe('交易方向與觸發條件之檢測', function() {
             assert.equal(sess.evaluate({ conds: mkConds({ key: '5' }), tp: 0.05, sl: 0.03 }).numTrade, 2) //對照: 內容為數字之字串可用
         })
 
+        it('runStrategy與快速評估: conds為長度大於0之陣列者一律逐元素檢測, 元素為空物件、null、空字串、空陣列或空位者之訊息皆指明該元素; 空陣列與非陣列者之訊息不變', async function() {
+            let sess = buildStrategyFastSession({ arrOhlc: buildArrOhlc(), mode: 'long', serieses: { sig: buildArrSig() } })
+            let good = mkConds({})[0]
+            let holed = [good, good]
+            holed.length = 3
+            let chk = async (conds, msg) => {
+                let counter = { n: 0 }
+                await assert.rejects(runStrategy(ott, { ...buildStrategy('long', '>', 0.5), conds }, mkFgs(counter)), { message: `invalid strategy.${msg}` })
+                assert.equal(counter.n, 0)
+                assert.throws(() => sess.evaluate({ conds, tp: 0.05, sl: 0.03 }), { message: `invalid ${msg}` })
+            }
+            for (let [conds, ind] of [[[{}], 0], [[null], 0], [[undefined], 0], [[''], 0], [[[]], 0], [[0], 0], [new Array(1), 0], [new Array(3), 0], [[good, {}], 1], [[good, null], 1], [holed, 2], [[good, {}, good], 1]]) {
+                await chk(conds, `conds[${ind}].key: must be a non-empty string`)
+            }
+            for (let conds of [[], null, undefined, {}, 'sig', 5, { length: 1, 0: good }]) {
+                await chk(conds, 'conds: must be a non-empty array')
+            }
+        })
+
         it('ordersFromBars: 進場時間以自有鍵查快取, 原型鏈上之名稱同查無而濾除', async function() {
             let { fdOhlc, fdParam } = buildFdData('load-key')
             let fpJson = path.resolve(fdTmp, 'load-key', 'c.json')

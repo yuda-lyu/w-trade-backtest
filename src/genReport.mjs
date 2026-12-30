@@ -36,6 +36,8 @@ let pickTime = (ts, sign) => {
  * opt.fpOut為寫入目標，未給(undefined或null)為與orders.json同資料夾之report.html；給了而非有效檔案路徑(wsemi chkPath，含空字串與純空白)時reject而不改用預設，且先於讀取orders.json與寫檔；寫入目標不得覆寫輸入之fpOrders，亦不得互相覆寫，以檔案身分判斷(相對路徑、大小寫、硬連結等同一檔之他種寫法亦然)，否則同樣於讀取與寫檔之前reject：opt.fpOut(含未給時之預設位置)即為fpOrders者訊息為`invalid opt.fpOut: must be a file other than fpOrders`，opt.fpOut即為本套件之報告模板者訊息為`invalid opt.fpOut: must be a file other than the template files of w-trade-backtest`，opt.withWriteSummary為true而opt.fpOut即為同時輸出之summary.json者訊息為`invalid opt.fpOut: must be a file other than summary.json when opt.withWriteSummary is true`，該summary.json即為fpOrders者訊息為`invalid opt.withWriteSummary: must be false when fpOrders is the summary.json in the folder of opt.fpOut`；任一檔案寫出失敗時reject，訊息為`invalid opt.fpOut: must allow writing files`(不含路徑，系統錯誤碼設於錯誤之code)
  * opt.fpOut為相對路徑者於呼叫時即依當時之工作目錄解析，回傳之fpOut為所給之寫法
  * opt.uIni須為正數，收數字或數字字串並轉為Number(其後只用轉換值)；未給由訂單推回；給了而無效時reject而不改用推回值，訊息為`invalid opt.uIni: must be a positive number`
+ * fpOrders只供讀取，可為指向檔案之連結；opt.fpOut未給時之預設位置為所給路徑之資料夾(非所指檔案之資料夾)
+ * 報告之時間軸以瀏覽器之時區顯示：不帶時差之時間(含日字串)為本地時間，帶時差者換算為本地時間；未平倉者以開啟報告之時刻為訖
  * fpOrders非有效路徑或非檔案時reject(訊息為`invalid fpOrders: must be an existing file`)、內容非有效陣列時reject(訊息為`invalid fpOrders: must be a JSON file with a non-empty array of orders`)；opt.intervalSec給了而非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis給了而非'open'或'span'、timeBasis為'span'而未給opt.intervalSec時reject，且先於讀取orders.json與寫檔
  *
  * Unit Test: {@link https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs Github}
@@ -91,7 +93,7 @@ let genReport = async (ott, fpOrders, opt = {}) => {
     if (msgPath) {
         throw new Error(msgPath)
     }
-    if (!fsIsFile(fpOrders)) {
+    if (!fsIsFile(fpOrders, { followLink: true })) { //只供讀取, 故指向檔案之連結亦可
         throw new Error(`invalid fpOrders: must be an existing file`)
     }
 

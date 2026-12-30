@@ -44,13 +44,13 @@ let renderSummary = (ele, summary) => {
 
     let cards = []
 
-    //uEquityFinal, 最終資金, 沒有任何已結算訂單時摘要之值為空字串, 資金即為初始資金
+    //uEquityFinal, 最終資金, 沒有任何已結算訂單時即為初始資金
     let uEquityFinal = summary.numTradeFin === 0 ? summary.uIni : summary.uEquityFinal
 
     //NA, 無從計算者所顯示之文字
     let NA = '無'
 
-    //rFin, 依已結算訂單計算之比率, 沒有任何已結算訂單時無從計算(摘要之值為空字串、'%'或以最終權益為0計得之負值)
+    //rFin, 依已結算訂單計算之比率, 沒有任何已結算訂單時無從計算(摘要之值為空字串、'%'或0.00%)
     let rFin = (v) => summary.numTradeFin === 0 ? NA : v
 
     //rYear, 年化之比率, 回測天數為0時亦無從計算(摘要之值為0.00%)

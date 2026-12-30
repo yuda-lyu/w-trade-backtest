@@ -1,8 +1,10 @@
 import assert from 'assert'
 import calcOrders from '../src/calcOrders.mjs'
+import calcOrdersRatio from '../src/calcOrdersRatio.mjs'
+import calcOrdersSummary from '../src/calcOrdersSummary.mjs'
 import calcOrdersSummarySimple from '../src/calcOrdersSummarySimple.mjs'
 import ott from '../src/ott.mjs'
-import { approx, t00, t20, buildArrOhlc, buildOrders } from './unit-setup.mjs'
+import { approx, t00, t20, buildArrOhlc, buildOrder, buildOrders } from './unit-setup.mjs'
 
 
 //規格來源: src/calcOrdersSummarySimple.mjs
@@ -25,6 +27,21 @@ describe('calcOrdersSummarySimple', function() {
         assert.strictEqual(sm.rEquivalentCumuProfitOrLossFinalNormYear, '0.00%')
         assert.strictEqual(sm.timeOhlcStart, t00)
         assert.strictEqual(sm.timeOhlcEnd, t20)
+    })
+
+    it('沒有已平倉單(皆未平倉, 或沒有任何訂單): 最終權益為初始資金, 等效年化為0; 皆同完整版', async function() {
+        //規格: 規則帳本R-SUM-02
+        for (let uIni of [1000, 2500]) {
+            for (let n of [0, 1, 2]) {
+                let orders = calcOrdersRatio(ott, await calcOrders(buildArrOhlc(), Array.from({ length: n }, () => buildOrder('long', t00, 100, 1e6, 0.001)), { uIni }))
+                let sm = calcOrdersSummarySimple(uIni, orders, '2020-01-01T00:00:00', '2021-01-01T00:00:00')
+                assert.deepStrictEqual([sm.numTrade, sm.numTradeFin, sm.uEquityFinal, sm.rEquivalentCumuProfitOrLossFinalNormYear], [n, 0, uIni, '0.00%'])
+                let full = calcOrdersSummary(uIni, orders, '2020-01-01T00:00:00', '2021-01-01T00:00:00')
+                for (let k of ['numTrade', 'numTradeFin', 'rWin', 'uTradeAllMax', 'rTradeAllMax', 'uEquityFinal', 'btDays', 'btYears', 'rEquivalentCumuProfitOrLossFinalNormYear']) {
+                    assert.deepStrictEqual(sm[k], full[k], k)
+                }
+            }
+        }
     })
 
     it('舊簽章(第一參數為ott函數)與其他非正數之第一參數皆throw, 不錯位計算', async function() {

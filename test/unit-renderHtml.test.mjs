@@ -15,10 +15,12 @@ import calcOrdersSummary from '../src/calcOrdersSummary.mjs'
 import calcSummary from '../src/calcSummary.mjs'
 import genReportCore from '../src/genReportCore.mjs'
 import ott from '../src/ott.mjs'
+import { spawnSync } from 'child_process'
+import { fileURLToPath } from 'url'
 import { t00, t04, buildTimes, buildOrder, buildFdTmp } from './unit-setup.mjs'
 
 
-//規格來源: 規則帳本R-OUT-05、R-OUT-06、R-OUT-07, src/renderOrdersTable.js、src/renderSummary.js、src/renderOrdersTimeline.js(報告頁內執行之腳本, 由genReportCore內嵌於html)
+//規格來源: 規則帳本R-OUT-05、R-OUT-06、R-OUT-07、R-OUT-09, src/renderOrdersTable.js、src/renderSummary.js、src/renderOrdersTimeline.js(報告頁內執行之腳本, 由genReportCore內嵌於html)
 //  R-OUT-05: 以innerHTML組字串之處, 使用端提供之文字(訂單各欄之值如sid、摘要各欄之值、無對應名稱之欄名)以純文字顯示, 其中之標籤與實體不生效; 數值欄之顯示不變;
 //    由頁面作者給定而本為HTML者(columnTranslations、formatters之回傳值)原樣輸出
 //  R-OUT-06: 訂單表之欄位以opt.columns所給之陣列為準(整份採用, 不與預設逐索引合併); 未給或非陣列者用預設14欄
@@ -125,6 +127,29 @@ describe('報告頁內腳本之文字欄轉義', function() {
         assert.deepEqual(cellsOf(h, 'th'), ['<b>k</b>'])
         let h2 = table([buildO({ sid: 'x' })], { columns: ['priceStart', 'sid'], columnTranslations: { sid: '策略<br>代號' }, formatters: { sid: (v) => `<i>${v}</i>` } })
         assert.ok(h2.includes('開倉價格<br>(USDT)') && h2.includes('策略<br>代號') && h2.includes('<i>x</i>'))
+    })
+
+    it('renderOrdersTable: 欄名只認自有鍵, 與物件內建之名稱相同者同一般欄名: 標題為欄名本身, 儲存格為訂單之自有值而以文字顯示, 沒有者空白', function() {
+        //規格: 規則帳本R-OUT-05
+        let NAMES = ['constructor', 'toString', 'valueOf', 'hasOwnProperty', '__proto__', '__defineGetter__', 'isPrototypeOf']
+        let h = table([buildO()], { columns: NAMES })
+        assert.deepEqual(cellsOf(h, 'th'), NAMES)
+        assert.deepEqual(cellsOf(h), NAMES.map(() => ''))
+        //訂單有同名之自有鍵者以文字顯示其值
+        for (let v of EVIL) {
+            for (let name of NAMES) {
+                let o = buildO()
+                Object.defineProperty(o, name, { value: v, enumerable: true, configurable: true, writable: true })
+                let h1 = table([o], { columns: [name, 'sid'] })
+                assert.deepEqual(cellsOf(h1), [v, 's1'], name)
+                assert.deepEqual(namesOf(h1), namesOf(table([buildO()], { columns: ['a', 'sid'] })), name)
+            }
+        }
+        //頁面作者明給同名之標題與格式化函數者照常使用
+        let h2 = table([buildO({ toString: 'x' })], { columns: ['toString'], columnTranslations: { toString: '文<br>字' }, formatters: { toString: (v) => `<i>${v}</i>` } })
+        assert.ok(h2.includes('文<br>字') && h2.includes('<i>x</i>'))
+        //自有鍵之值為undefined者同沒有該鍵
+        assert.deepEqual(cellsOf(table([buildO({ a: undefined })], { columns: ['a'], columnTranslations: { a: undefined }, formatters: { a: undefined } })), [''])
     })
 
     it('renderOrdersTable: opt.columns以所給者為準, 不與預設逐索引合併; 未給或非陣列者用預設各欄', function() {
@@ -268,6 +293,39 @@ describe('報告頁內腳本之文字欄轉義', function() {
             assert.deepEqual(ts, [{ text: `o1: ${v} 至 ${v}` }])
         }
     })
+
+    //ZONES, 開啟報告之電腦之時區與其於2025-01-01、2025-07-01之getTimezoneOffset(分鐘), 供確認env.TZ已生效
+    let ZONES = { 'America/New_York': [300, 240], 'UTC': [0, 0], 'Asia/Taipei': [-480, -480] }
+    for (let tz of Object.keys(ZONES)) {
+
+        it(`renderOrdersTimeline: 時間軸之位置與提示文字一致(${tz}): 日字串與不帶時差者為開啟報告之電腦之本地時間, 帶時差者為其時刻; 沒有時間者為開啟之時刻, 無效者為無效日期`, function() {
+            //規格: 規則帳本R-OUT-09; 期望值依各時區之偏移手算
+            let [offJan, offJul] = ZONES[tz]
+            let utc = (day, min) => new Date(Date.parse(`${day}T00:00:00Z`) + min * 60000).toISOString()
+            let cases = [
+                ['2025-01-15', utc('2025-01-15', offJan)],
+                ['2025-07-15', utc('2025-07-15', offJul)],
+                ['2025-01-15T04:00:00', utc('2025-01-15', offJan + 240)],
+                ['2025-07-15T04:00:00.500', utc('2025-07-15', offJul + 240).replace('.000Z', '.500Z')],
+                ['2025-01-15T04:00:00Z', '2025-01-15T04:00:00.000Z'],
+                ['2025-01-15T04:00:00+08:00', '2025-01-14T20:00:00.000Z'],
+                ['2025-07-15T04:00:00-05:00', '2025-07-15T09:00:00.000Z'],
+                ['abc', 'Invalid Date'],
+            ]
+            let t0 = Date.now()
+            let p = spawnSync(process.execPath, [fileURLToPath(new URL('./tools/timelineRunner.mjs', import.meta.url)), JSON.stringify([...cases.map((v) => v[0]), '', null])], { env: { ...process.env, TZ: tz }, encoding: 'utf8', windowsHide: true, timeout: 60000 })
+            assert.equal(p.status, 0, p.stderr)
+            let r = JSON.parse(p.stdout)
+            assert.deepEqual(r.offsets, ZONES[tz], `env.TZ未生效: ${tz}`)
+            for (let [i, [t, exp]] of cases.entries()) {
+                assert.deepEqual([r.items[i].start, r.items[i].end], [exp, exp], `${tz} ${t}`)
+            }
+            for (let v of r.items.slice(cases.length)) {
+                assert.ok(Date.parse(v.end) >= t0 && Date.parse(v.end) <= Date.now(), `${tz} ${v.end}`)
+            }
+        })
+
+    }
 
     it('genReportCore產出之報告頁: 各內嵌腳本可於同一頁面依序執行, 訂單與摘要之文字值以文字顯示', function() {
         let fpOut = path.resolve(fdTmp, 'report.html')
@@ -440,8 +498,9 @@ describe('報告頁內腳本之文字欄轉義', function() {
                 assert.deepEqual([...kp['最終資金'], ...kp['初始資金'], ...kp['最大回撤']], ['1000.00 USDT', '淨盈虧: 0.00 USDT', '1000.00 USDT', '', '0.00 USDT', ''])
                 assert.deepEqual([...kp['最大持倉'], kp['最大持倉筆數'][0], kp['總交易次數'][0]], pos)
                 assert.equal(kp['回測區間'][0], stepSec === 86400 ? '5日(0.0年)' : '0日(0.0年)')
-                //摘要之值維持
-                assert.deepEqual([s.rCumuProfitOrLossFinal, s.rDrawdownMax, s.rWin, s.rSharpe, s.uEquityFinal], ['', '', '%', 0, ''])
+                //摘要之值: 零筆與皆未平倉者, 最終權益皆為初始資金, 累計盈虧皆為0
+                assert.deepEqual([s.rDrawdownMax, s.rWin, s.rSharpe], ['', '%', 0])
+                assert.deepEqual([s.rCumuProfitOrLossFinal, s.uCumuProfitOrLossFinal, s.uEquityFinal], ['0.00%', 0, 1000])
             }
         }
 

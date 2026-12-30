@@ -148,9 +148,78 @@ describe('runStrategies', function() {
             }
             await assert.rejects(runStrategies(ott, [mk('mixed')], fgs, { withSummary }), { message: 'can not run any strategy', skipped: skip(0) })
         }
-        //對照: 皆有效者可用, 摘要之起訖取最後一個策略者
+        //對照: 皆有效者可用
         let { summary } = await runStrategies(ott, [mk('good'), mk('good')], fgs)
         assert.deepStrictEqual([summary.timeOhlcStart, summary.timeOhlcEnd, summary.btDays], ['2020-01-01T00:00:00', '2020-01-02T00:00:00', 1])
+    })
+
+    it('合併摘要之起訖為未略過之各策略K線之最早起始與最晚結束, 與策略之次序無關; 帶與不帶時差者並存時無從比較, 計算摘要時reject', async function() {
+        //規格: 規則帳本R-DATE-06
+        let bar = (time) => ({ time, Open: 100, High: 101, Low: 99, Close: 100 })
+        let d = (k) => `2020-01-${`${k}`.padStart(2, '0')}T00:00:00`
+        let kpOhlc = {
+            early: [1, 2, 3].map((k) => bar(d(k))),
+            late: [5, 6, 11].map((k) => bar(d(k))),
+            long: [1, 4, 11].map((k) => bar(d(k))),
+            inner: [2, 3].map((k) => bar(d(k))),
+            tz: [1, 2].map((k) => bar(`${d(k)}Z`)),
+            tz8: [bar('2020-01-01T08:00:00+08:00'), bar('2020-01-03T08:00:00+08:00')], //起始與tz為同一時刻
+            tzLong: [1, 3].map((k) => bar(`${d(k)}Z`)), //起訖皆與tz8為同一時刻
+            tzIn: [bar('2020-01-01T12:00:00Z'), bar('2020-01-02T00:00:00Z')], //起訖皆在tz8之內
+        }
+        let fgs = async (key) => {
+            if (key === 'fail') {
+                throw new Error('x')
+            }
+            return kpOhlc[key] ?? kpOhlc.long.map((v) => ({ time: v.time, param: 0 }))
+        }
+        let mk = (keyOhlc, i) => ({ sid: `s${i}`, ...buildStrategy('long', '>', 0.5), keyOhlc })
+        let run = async (...ks) => {
+            let { summary: s } = await runStrategies(ott, ks.map(mk), fgs)
+            return [s.timeOhlcStart, s.timeOhlcEnd, s.btDays]
+        }
+        for (let [ks, exp] of [
+            [['early'], [d(1), d(3), 2]],
+            [['early', 'late'], [d(1), d(11), 10]],
+            [['late', 'early'], [d(1), d(11), 10]],
+            [['long', 'inner'], [d(1), d(11), 10]],
+            [['inner', 'long'], [d(1), d(11), 10]],
+            [['inner', 'late', 'early'], [d(1), d(11), 10]],
+            [['late', 'inner'], [d(2), d(11), 9]],
+            [['inner', 'fail'], [d(2), d(3), 1]], //略過者不計
+            [['tz', 'tz8'], ['2020-01-01T08:00:00+08:00', '2020-01-03T08:00:00+08:00', 2]], //同一時刻之寫法取最後者
+            [['tz8', 'tz'], [`${d(1)}Z`, '2020-01-03T08:00:00+08:00', 2]],
+            [['tz8', 'tzLong'], [`${d(1)}Z`, `${d(3)}Z`, 2]],
+            [['tz8', 'tzLong', 'tzIn'], ['2020-01-01T08:00:00+08:00', '2020-01-03T08:00:00+08:00', 2]], //最後者不在其中時取先給者
+            [['tzLong', 'tz8', 'tzIn'], [`${d(1)}Z`, `${d(3)}Z`, 2]],
+        ]) {
+            assert.deepStrictEqual(await run(...ks), exp, ks.join())
+        }
+        for (let ks of [['early', 'tz'], ['tz', 'early'], ['tz', 'early', 'tz8'], ['early', 'tz', 'late']]) {
+            await assert.rejects(run(...ks), { message: 'invalid timeOhlcEnd: must be a time string with a UTC offset if and only if timeOhlcStart has one' }, ks.join())
+            let r = await runStrategies(ott, ks.map(mk), fgs, { withSummary: false })
+            assert.strictEqual(r.skipped.length, 0)
+        }
+    })
+
+    it('conds之元素無效(含空物件、null與空位)之策略: 先於執行任何策略即reject, 不列為略過; 空陣列與未給者列為略過', async function() {
+        //規格: 規則帳本R-COND-01、R-COND-04
+        let good = { sid: 's1', ...buildStrategy('long', '>', 0.5) }
+        let holed = new Array(2)
+        holed[0] = good.conds[0]
+        for (let [conds, ind] of [[[{}], 0], [[null], 0], [[undefined], 0], [[''], 0], [[[]], 0], [new Array(1), 0], [holed, 1], [[good.conds[0], {}], 1]]) {
+            let n = 0
+            let fgs = async (key) => {
+                n++
+                return funGetSeries(key)
+            }
+            await assert.rejects(runStrategies(ott, [good, { ...good, sid: 's2', conds }], fgs), { message: `invalid strategies[1].conds[${ind}].key: must be a non-empty string` })
+            assert.strictEqual(n, 0)
+        }
+        for (let conds of [[], null, undefined, {}, 'x']) {
+            let rr = await runStrategies(ott, [good, { ...good, sid: 's2', conds }], funGetSeries)
+            assert.deepStrictEqual(rr.skipped, [{ sid: 's2', index: 1, message: 'invalid strategies[1].conds: must be a non-empty array' }])
+        }
     })
 
     it('略過之策略列於skipped: sid為原值, index為其於strategies之索引, message為固定訊息而不含原始錯誤之文字; 其餘策略之結果同未給該策略者', async function() {

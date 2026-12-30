@@ -151,7 +151,7 @@ describe('buildStrategyFastSession', function() {
         let { smFast } = await assertCase(cs, '邊角5')
         assert.strictEqual(smFast.numTrade, 1)
         assert.strictEqual(smFast.numTradeFin, 0)
-        assert.strictEqual(smFast.uEquityFinal, '') //無已平倉單, 對齊原版預設''
+        assert.strictEqual(smFast.uEquityFinal, st.uIni) //皆未平倉者權益未變, 為初始資金
     })
 
     it('邊角6: 因子全缺值之空進場集, numTrade=0', async function() {
@@ -218,6 +218,10 @@ describe('buildStrategyFastSession', function() {
         assert.strictEqual(ref.numTrade, 2)
         for (let v of [undefined, null, [], {}, 'x', 5]) {
             assert.throws(() => buildStrategyFastSession({ ...good(), arrOhlc: v }), { message: 'invalid opt.arrOhlc: must be a non-empty array' })
+        }
+        //只有一個空元素者不是空陣列, 訊息指明該元素
+        for (let v of [{}, null, '']) {
+            assert.throws(() => buildStrategyFastSession({ ...good(), arrOhlc: [v] }), { message: 'invalid opt.arrOhlc[0].time: must be a time string' })
         }
         for (let v of [undefined, null, [], {}, 'x', 5]) {
             assert.throws(() => buildStrategyFastSession({ ...good(), serieses: v }), { message: 'invalid opt.serieses: must be a non-empty object' })
@@ -301,13 +305,26 @@ describe('buildStrategyFastSession', function() {
                     assert.throws(() => session.evaluate(input, { withOrders: true }), { message: msg }, tag)
                     n++
                 }
-                //給settings.unit者由名義之計算先拒絕, 訊息同runStrategy
-                let msgUnit = await msgOf(() => runStrategy(ott, { mode, keyOhlc: 'ohlc', conds, settings: { ...st, unit, rTakeProfit: 0.05, rStopLoss: 0.03 } }, async (key) => (key === 'ohlc' ? arrOhlc : sig)))
-                assert.ok(msgUnit !== '')
-                assert.throws(() => session.evaluate({ conds, tp: 0.05, sl: 0.03, settings: { ...st, unit } }), { message: msgUnit })
+                //給settings.unit者訊息與索引皆同: 先檢查進場價才計算名義
+                let msg = `invalid orders[${ind}].priceStart: must be a positive number`
+                assert.strictEqual(await msgOf(() => runStrategy(ott, { mode, keyOhlc: 'ohlc', conds, settings: { ...st, unit, rTakeProfit: 0.05, rStopLoss: 0.03 } }, async (key) => (key === 'ohlc' ? arrOhlc : sig))), msg)
+                for (let withOrders of [false, true]) {
+                    assert.throws(() => session.evaluate({ conds, tp: 0.05, sl: 0.03, settings: { ...st, unit } }, { withOrders }), { message: msg })
+                }
             }
         }
         assert.strictEqual(n, 7 * 2 * 2)
+        //小於1之正數為有效之進場價, 給與未給settings.unit者皆照常進場
+        for (let v of [0.5, 0.001]) {
+            let arrOhlc = mk({ [t08]: v })
+            let session = buildStrategyFastSession({ arrOhlc, mode: 'long', serieses: { sig } })
+            for (let s of [st, { ...st, unit }]) {
+                let r = await runStrategy(ott, { mode: 'long', keyOhlc: 'ohlc', conds, settings: { ...s, rTakeProfit: 0.05, rStopLoss: 0.03 } }, async (key) => (key === 'ohlc' ? arrOhlc : sig))
+                let f = session.evaluate({ conds, tp: 0.05, sl: 0.03, settings: s }, { withOrders: true })
+                assert.deepStrictEqual(r.orders.map((o) => o.priceStart), [100, v])
+                assert.deepStrictEqual(f.orders.map((o) => [o.priceStart, o.uTrade]), r.orders.map((o) => [o.priceStart, o.uTrade]))
+            }
+        }
         //未觸發之棒(t12)為0或負數者不受影響
         for (let v of [0, -5]) {
             let { r } = await assertCase({ arrOhlc: mk({ [t12]: v }), serieses: { sig }, conds, tp: 0.05, sl: 0.03, mode: 'long' }, `t12=${v}`)

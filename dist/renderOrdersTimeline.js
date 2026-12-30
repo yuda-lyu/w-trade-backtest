@@ -19,11 +19,12 @@ let renderOrdersTimeline = (ele, orders, opt = {}) => {
         return o
     })
 
+    //cv, 轉為Date供時間軸定位: 以dayjs解析, 不帶時差者(含日字串)皆為本地時間, 與提示文字一致(new Date對日字串以UTC解析); 沒有時間者(未平倉單之timeEnd)為開啟報告之時刻
     let cv = (t) => {
         if (!w.isestr(t)) {
             return new Date()
         }
-        return new Date(t)
+        return ot(t).toDate()
     }
 
     let gv = (t, key, def = '') => {

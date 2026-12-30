@@ -1,12 +1,13 @@
 import get from 'lodash-es/get.js'
 import dig from 'wsemi/src/dig.mjs'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
+import isarr1 from 'wsemi/src/isarr1.mjs'
 import isbol from 'wsemi/src/isbol.mjs'
 import isearr from 'wsemi/src/isearr.mjs'
 import iseobj from 'wsemi/src/iseobj.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import isPlainObj from 'wsemi/src/isPlainObj.mjs'
-import genKLinesTpSl from './genKLinesTpSl.mjs'
+import buildFirstTouch from './buildFirstTouch.mjs'
 import calcOrdersSummarySimple from './calcOrdersSummarySimple.mjs'
 import settleOrderPnl from './settleOrderPnl.mjs'
 import buildBaseUnitNotional from './buildBaseUnitNotional.mjs'
@@ -26,6 +27,12 @@ let MASK_CACHE_MAX_BYTES = 32 * 1024 * 1024
 
 //MASK_ENTRY_OVERHEAD_BYTES, 每個遮罩快取項之固定開銷(Uint32Array物件、Map條目與其鍵), 累計時另加, 使上限接近實際記憶體(只計資料位元組時, K線40根之遮罩資料僅8位元組而實際每個約270位元組, 上限形同放大數十倍); 取自Node 24實測之每項約260~290位元組, 向上取整
 let MASK_ENTRY_OVERHEAD_BYTES = 300
+
+//FT_CACHE_MAX_BYTES, 每個session之先觸結果快取之位元組上限(每個止盈止損組合一份, 每根K線5位元組; 累計值另加FT_ENTRY_OVERHEAD_BYTES); 達上限後淘汰最久未用者, 再用到時重建(結果相同), 使止盈止損為連續值之呼叫端不致無限累積記憶體
+let FT_CACHE_MAX_BYTES = 64 * 1024 * 1024
+
+//FT_ENTRY_OVERHEAD_BYTES, 每個先觸結果快取項之固定開銷(Int8Array、Int32Array、所屬物件、Map條目與其鍵), 理由同MASK_ENTRY_OVERHEAD_BYTES
+let FT_ENTRY_OVERHEAD_BYTES = 600
 
 //tokNum, 數值鍵之單欄字串(內部用): 數值以最短十進位字串且區分-0, undefined與null各為其名; 不同之值(NaN除外)得不同字串
 let tokNum = (v) => (Object.is(v, -0) ? '-0' : String(v))
@@ -80,14 +87,10 @@ let readUnitNum = (unit) => {
     }
 }
 
-//isMaskable, 條件組可否走觸發遮罩(內部用): 非空、無洞(逐棒判斷走到洞時才throw, 時點隨缺值而定)且皆非'or'; 以索引讀取, 不迭代cs
+//isMaskable, 條件組可否走觸發遮罩(內部用): 皆非'or'
 let isMaskable = (cs) => {
-    if (!(cs.length > 0)) {
-        return false
-    }
-    for (let k = 0; k < cs.length; k++) {
-        let c = cs[k]
-        if (c === undefined || c.isOr) {
+    for (let c of cs) {
+        if (c.isOr) {
             return false
         }
     }
@@ -98,15 +101,16 @@ let isMaskable = (cs) => {
 /**
  * 建立策略快速評估session，供求解熱路徑(如RGA/PSO目標函數)重複評估同一K線窗之不同條件組合
  *
- * 建置期一次攤提runStrategy每次呼叫都要重建的不變量: 各因子{time,param}序列轉為K棒對位Float64Array(缺值填NaN)、各(tp,sl)組合之first-touch預算表(genKLinesTpSl，惰性建置+Map快取)
+ * 建置期一次攤提runStrategy每次呼叫都要重建的不變量: 各因子{time,param}序列轉為K棒對位Float64Array(缺值填NaN)、各(tp,sl)組合之first-touch預算表(判定同genKLinesTpSl，惰性建置後快取)
+ * first-touch預算表之快取每個session至多64 MiB(各表以K線根數×5位元組加固定開銷600位元組累計，如1萬根約1,300組、10萬根約130組)，達上限後淘汰最久未用者而再用到時重建，結果不變；opt.tpsls所預建者同樣計入；單一表即超過上限時留最近所用之一份
  * 評估期單迴圈逐棒判斷conds觸發並沿calcOrders同式結算(settleOrderPnl)，摘要直接以calcOrdersSummarySimple計算，與官方全鏈(runStrategy→calcOrders→calcOrdersSummary)對應欄位嚴格相等
- * 評估期之加速(輸出與逐棒判斷逐位相同): conds全為'and'時，各(key,方向,th)之觸發(該棒有值且比較為真)於session內惰性建為位元遮罩並跨次evaluate重用，觸發棒為各遮罩之AND；有'or'條件或conds有洞時逐棒判斷；遮罩快取每個session至多32 MiB(以各遮罩之資料位元組〔約K線根數/8〕加固定開銷300位元組累計，使上限接近實際記憶體)，達上限後未快取者逐棒判斷；settings.unit之各數值欄皆為數值(buffer與units亦可未給)且unit與rule為一般物件時，同一組原值只於首見時檢測與以價格1試算，其後沿用(無效者每次皆throw)
+ * 評估期之加速(輸出與逐棒判斷逐位相同): conds全為'and'時，各(key,方向,th)之觸發(該棒有值且比較為真)於session內惰性建為位元遮罩並跨次evaluate重用，觸發棒為各遮罩之AND；有'or'條件時逐棒判斷；遮罩快取每個session至多32 MiB(以各遮罩之資料位元組〔約K線根數/8〕加固定開銷300位元組累計，使上限接近實際記憶體)，達上限後未快取者逐棒判斷；settings.unit之各數值欄皆為數值(buffer與units亦可未給)且unit與rule為一般物件時，同一組原值只於首見時檢測與以價格1試算，其後沿用(無效者每次皆throw)
  * 觸發語義與runStrategy等價: 任一cond序列於該棒無此時間點即整棒跳過(等同僅於全部cond序列皆有之共同時間點判斷)、有此時間點而param為缺值(null、undefined、空字串與其他不能轉為有限數者；數字字串不是缺值)者只該條件不成立(大於與小於皆同)、'and'組須全真且'or'組至少一真、sym為'>'比大於、'<'比小於
  * 因子序列與K線之時間以時刻對應(時差寫法可不同)，訂單之timeStart為K線之寫法，同runStrategy
- * 觸發棒之Close為0或負數時evaluate即throw，訊息為`invalid orders[索引].priceStart: must be a positive number`(索引為該單於訂單陣列之位置)，與runStrategy結算訂單時之拒收相同；未觸發之棒不檢
+ * 觸發棒之Close為0或負數時evaluate即throw，訊息為`invalid orders[索引].priceStart: must be a positive number`(索引為該單於訂單陣列之位置)，與runStrategy之拒收相同，不論有無給settings.unit；未觸發之棒不檢
  * K線之Close為缺值者該棒不進場；High或Low為缺值者，用到該值之止盈或止損視為未觸發，另一側照常(見genKLinesTpSl)
  * evaluate之conds各元素之sym未給(undefined)為'>'，給了須為'>'或'<'；th未給(undefined或null)為0，給了須為有效數字(數字或數字字串，數字字串轉為Number後比較)；opr未給(undefined或null)為'and'，給了須為'and'或'or'；其餘throw且先於任何進場，訊息為`invalid conds[索引].sym: must be one of '>', '<'`、`invalid conds[索引].th: must be a finite number`或`invalid conds[索引].opr: must be one of 'and', 'or'`(與runStrategy同一檢測函數)
- * opt未給(undefined)視為{}(其後依欄位檢測)，給了而非一般物件(wsemi isPlainObj；含null、陣列、函數、類別實例)時throw(訊息為`invalid opt: must be an object`；1.1.70以前之簽章為buildStrategyFastSession(ott, opt)，舊呼叫之第一參數為函數亦以此訊息throw，不靜默錯位)，各鍵只認自有鍵; opt.mode非'long'或'short'(訊息為`invalid opt.mode: must be one of 'long', 'short'`)、opt.arrOhlc非有效陣列(訊息為`invalid opt.arrOhlc: must be a non-empty array`)、其time重複或倒序(訊息為`invalid opt.arrOhlc: must be in strictly increasing order of time`)、帶與不帶時差混用(訊息為`invalid opt.arrOhlc: times must be all with or all without a time offset`)或opt.serieses非有效物件(訊息為`invalid opt.serieses: must be a non-empty object`)時throw; evaluate之conds非有效陣列(含空陣列, 同runStrategy；訊息為`invalid conds: must be a non-empty array`)、cond.key非非空字串(訊息為`invalid conds[索引].key: must be a non-empty string`，同runStrategy)或非serieses之自有鍵(訊息為`invalid conds[索引].key: must be a key of opt.serieses`)時throw
+ * opt未給(undefined)視為{}(其後依欄位檢測)，給了而非一般物件(wsemi isPlainObj；含null、陣列、函數、類別實例)時throw(訊息為`invalid opt: must be an object`；1.1.70以前之簽章為buildStrategyFastSession(ott, opt)，舊呼叫之第一參數為函數亦以此訊息throw，不靜默錯位)，各鍵只認自有鍵; opt.mode非'long'或'short'(訊息為`invalid opt.mode: must be one of 'long', 'short'`)、opt.arrOhlc非有效陣列(訊息為`invalid opt.arrOhlc: must be a non-empty array`)、其time重複或倒序(訊息為`invalid opt.arrOhlc: must be in strictly increasing order of time`)、帶與不帶時差混用(訊息為`invalid opt.arrOhlc: times must be all with or all without a time offset`)、任一根之time非有效時間字串(訊息為`invalid opt.arrOhlc[索引].time: must be a time string`)或opt.serieses非有效物件(訊息為`invalid opt.serieses: must be a non-empty object`)時throw; evaluate之conds非有效陣列(含空陣列, 同runStrategy；訊息為`invalid conds: must be a non-empty array`)、cond.key非非空字串(訊息為`invalid conds[索引].key: must be a non-empty string`，同runStrategy)或非serieses之自有鍵(訊息為`invalid conds[索引].key: must be a key of opt.serieses`)時throw
  * evaluate之settings給unit({rule,buffer,units}，見calcBaseUnitQuantity)時，各單之uTrade改為依基礎單位之名義(units×q0(進場價)×進場價，不使用settings.uTrade)、uFee為rFee×該單uTrade，與runStrategy之settings.unit同義；未給(undefined或null)unit時行為與輸出不變；unit給了而無效(不是物件、rule之stepSize與minQty與minNotional非正數、buffer非非負數、units非正整數，數字字串視同數字)時throw，且先於任何進場；最大持倉名義(uTradeAllMax)是否超過settings.uIni不檢，由呼叫端以摘要自行比較
  * evaluate之settings之數值欄(uIni、uTrade為正數，rFee為非負數)與input之tp、sl(正數)及opt.tpsls之{tp,sl}收數字或數字字串並轉為Number(與runStrategy同一檢測函數，其後只用轉換值，給數字字串與給數字之摘要與訂單逐位相同)；給了(非undefined與null)而無效即throw、不改用預設(訊息如`invalid settings.uIni: must be a positive number`、`invalid tp: must be a positive number`、`invalid opt.tpsls[索引].tp: must be a positive number`，不含輸入值)，且先於任何進場；settings之uIni、uTrade、rFee未給(undefined或null)取預設；未給之tp或sl同樣throw(同一訊息)；settings給unit時不使用uTrade，不檢；settings之rTakeProfit與rStopLoss於evaluate不使用(以input.tp與input.sl為準)，不檢
  * evaluate之settings給intervalSec(每根K線之秒數)與timeBasis(時間口徑)時原樣交給calcOrdersSummarySimple，與runStrategy之settings同義：timeBasis為'span'(須同時給intervalSec)時btDays計至末根收盤，btYears與等效年化隨之改變；未給或'open'時行為與輸出不變，只給intervalSec亦不變；不檢查intervalSec與K線之實際間距(不符時'span'之btDays失真)；intervalSec給了而非60之倍數之正整數或大於31536000(數字或整數字串)、timeBasis給了而非'open'或'span'、timeBasis為'span'而未給intervalSec時throw，且先於任何進場
@@ -117,7 +121,7 @@ let isMaskable = (cs) => {
  * @param {Array} opt.arrOhlc 輸入K線陣列，各元素需含time(秒時間字串)、Close、High、Low欄位，且依時間由小至大排序而不重複，與runStrategy之funGetSeries(keyOhlc)同一份
  * @param {String} opt.mode 輸入交易方向字串，'long'或'short'
  * @param {Object} opt.serieses 輸入因子序列物件，key為因子名稱，value為{time,param}陣列，param為數字或數字字串，其餘視為缺值
- * @param {Array} [opt.tpsls=[]] 輸入預建first-touch表之{tp,sl}陣列，未列組合於evaluate時惰性建置，非有效陣列者用預設，預設[]
+ * @param {Array} [opt.tpsls=[]] 輸入預建first-touch表之{tp,sl}陣列(計入快取上限，超過者只留後列者)，未列組合於evaluate時惰性建置，非有效陣列者用預設，預設[]
  * @returns {Object} 回傳session物件，內含evaluate({conds,tp,sl,settings},opt)評估函數，conds各元素為{key,sym,th,opr}(與runStrategy同構)，settings可給uIni(預設1000)、uTrade(預設1)、rFee(預設0.0005)、unit(依基礎單位定每單名義，預設不使用)、intervalSec(每根K線之秒數，預設不給)與timeBasis(時間口徑'open'或'span'，預設'open')，evaluate預設回傳calcOrdersSummarySimple同構摘要物件，evaluate之opt.withOrders為true(非布林者用預設false)時回傳{orders,summary}(orders與loadKLinesTpSl之ordersFromBars同構，供除錯對照之慢速路徑)
  * @example
  *
@@ -170,7 +174,7 @@ let buildStrategyFastSession = (opt = {}) => {
 
     //arrOhlc
     let arrOhlc = rd.read('arrOhlc')
-    if (!isearr(arrOhlc)) {
+    if (!isarr1(arrOhlc)) { //不以isearr判斷(單一空元素如[{}]亦回false), 各根之time於下列檢測
         throw new Error(`invalid opt.arrOhlc: must be a non-empty array`)
     }
 
@@ -180,8 +184,8 @@ let buildStrategyFastSession = (opt = {}) => {
         throw new Error(`invalid opt.serieses: must be a non-empty object`)
     }
 
-    //check, K線須依時間嚴格遞增(同runStrategy): 於建置時即拒絕, 不待evaluate建first-touch表時才由genKLinesTpSl拒絕
-    chkOhlcTime(arrOhlc, 'opt.arrOhlc')
+    //check, K線須依時間嚴格遞增且各根之time皆須有效(同runStrategy): 於建置時即拒絕
+    chkOhlcTime(arrOhlc, 'opt.arrOhlc', 'all')
 
     //n, time, C, Close為缺值者(null、空字串等不能轉為有限數者)存NaN(直接存入Float64Array時null與空字串會成為0)
     let n = arrOhlc.length
@@ -275,15 +279,27 @@ let buildStrategyFastSession = (opt = {}) => {
         return m
     }
 
-    //kpFirstTouch, 各(tp,sl)組合之first-touch表快取(惰性建置)
+    //scan, 計算指定止盈止損之first-touch表{win,hold}
+    let scan = buildFirstTouch(arrOhlc)
+
+    //nFt, 可快取之first-touch表數量(各表大小相同); 單一表即超過上限者仍留最近所用之一份
+    let nFt = Math.max(1, Math.floor(FT_CACHE_MAX_BYTES / (n * 5 + FT_ENTRY_OVERHEAD_BYTES)))
+
+    //kpFirstTouch, 各(tp,sl)組合之first-touch表快取(惰性建置), 依使用先後排列(取用即移至最後), 滿時淘汰最前者(最久未用)
     let kpFirstTouch = new Map()
     let getFirstTouch = (tp, sl) => {
         let k = `${tp}_${sl}`
         let ft = kpFirstTouch.get(k)
-        if (!ft) {
-            ft = genKLinesTpSl(arrOhlc, { tp, sl, mode })
-            kpFirstTouch.set(k, ft)
+        if (ft !== undefined) {
+            kpFirstTouch.delete(k)
         }
+        else {
+            if (kpFirstTouch.size >= nFt) {
+                kpFirstTouch.delete(kpFirstTouch.keys().next().value)
+            }
+            ft = scan(tp, sl, mode)
+        }
+        kpFirstTouch.set(k, ft)
         return ft
     }
 
@@ -302,9 +318,9 @@ let buildStrategyFastSession = (opt = {}) => {
     //evaluate
     let evaluate = (input = {}, optEv = {}) => {
 
-        //conds, 空陣列同runStrategy一律throw(isearr對空陣列回false)
+        //conds, 空陣列同runStrategy一律throw; 不以isearr判斷(單一空元素如[{}]亦回false), 各元素於下列逐一檢測
         let conds = get(input, 'conds', [])
-        if (!isearr(conds)) {
+        if (!isarr1(conds)) {
             throw new Error(`invalid conds: must be a non-empty array`)
         }
 
@@ -360,8 +376,10 @@ let buildStrategyFastSession = (opt = {}) => {
         let win = ft.win
         let hold = ft.hold
 
-        //cs, 條件預解析(與runStrategy同一檢測函數), 給了而無效於此throw(先於任何進場); key須為非空字串(同runStrategy), 陣列等轉為字串後即為serieses之鍵者亦拒收
-        let cs = conds.map((cond, i) => {
+        //cs, 條件預解析(與runStrategy同一檢測函數), 給了而無效於此throw(先於任何進場); key須為非空字串(同runStrategy), 陣列等轉為字串後即為serieses之鍵者亦拒收; 以索引逐一檢測, 陣列之空位視同undefined而拒收
+        let cs = []
+        for (let i = 0; i < conds.length; i++) {
+            let cond = conds[i]
             let key = get(cond, 'key')
             if (!isestr(key)) {
                 throw new Error(`invalid conds[${i}].key: must be a non-empty string`)
@@ -373,10 +391,10 @@ let buildStrategyFastSession = (opt = {}) => {
             let c = parseCond(cond, 'conds', i)
             c.arr = arr
             c.nul = kpNullByArr.get(arr)
-            return c
-        })
+            cs.push(c)
+        }
 
-        //ms, 全部條件皆為'and'時各條件之觸發遮罩(依cs之順序); 有'or'條件、conds有洞、或任一遮罩不可得(見getMask)時為null, 改走逐棒判斷(原式)
+        //ms, 全部條件皆為'and'時各條件之觸發遮罩(依cs之順序); 有'or'條件或任一遮罩不可得(見getMask)時為null, 改走逐棒判斷(原式)
         let ms = null
         if (isMaskable(cs)) {
             ms = []
@@ -468,17 +486,17 @@ let buildStrategyFastSession = (opt = {}) => {
                 continue
             }
 
+            //check, 進場價有值而非正數者無從計算盈虧(損益之分母), 與runStrategy之拒收同一訊息與索引; 先於計算名義(其對此種價格另有訊息)
+            if (c0 <= 0) {
+                throw new Error(`invalid orders[${orders.length}].priceStart: must be a positive number`)
+            }
+
             //uTr, uFe, 該單下單金額與手續費(給settings.unit時依基礎單位之名義)
             let uTr = uTrade
             let uFe = uFee
             if (bu !== null) {
                 uTr = bu.getNotional(c0)
                 uFe = rFee * uTr
-            }
-
-            //check, 進場價有值而非正數者無從計算盈虧(損益之分母), 與runStrategy經calcOrders之拒收同一訊息與索引
-            if (c0 <= 0) {
-                throw new Error(`invalid orders[${orders.length}].priceStart: must be a positive number`)
             }
 
             //o, 訂單紀錄(預設精簡欄位供calcOrdersSummarySimple使用; withOrders時與ordersFromBars同構)

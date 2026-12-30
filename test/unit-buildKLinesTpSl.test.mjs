@@ -72,7 +72,7 @@ describe('buildKLinesTpSl', function() {
         assert.deepStrictEqual(Object.keys(r.bars), [t04, t08, t12])
     })
 
-    it('K線之時間重複、倒序或帶與不帶時差混用時, 於建立任何內容之前reject; opt.tps或opt.modes為空陣列者亦然, 既有之快取檔不變', async function() {
+    it('K線之時間重複、倒序或帶與不帶時差混用時, 於建立任何內容之前reject; opt.tps或opt.modes為空陣列(視為未給)者亦然, 既有之快取檔不變', async function() {
         //規格: 規則帳本R-BAR-01
         let { fdOhlc, fdParam } = buildFdOhlc('bkts-seq')
         let fpJson = path.resolve(fdTmp, 'bkts-seq', 'kltpsl.json')
@@ -86,10 +86,36 @@ describe('buildKLinesTpSl', function() {
                 assert.strictEqual(fs.readFileSync(fpJson, 'utf8'), 'OLD')
             }
         }
-        //對照: 次序無誤者, 空陣列仍可用(只有各根之close)
+        //對照: 次序無誤者照常產製
         fs.writeFileSync(path.resolve(fdOhlc, 'btc.json'), JSON.stringify([a, b]), 'utf8')
-        let r = await buildKLinesTpSl(fdOhlc, fdParam, fpJson, { keyOhlc: 'btc', ts: t00, te: t20, tps: [] })
-        assert.deepStrictEqual(r.bars, { [t00]: { close: 100 }, [t04]: { close: 105 } })
+        let r = await buildKLinesTpSl(fdOhlc, fdParam, fpJson, { keyOhlc: 'btc', ts: t00, te: t20, tps: [5], modes: ['long'] })
+        assert.deepStrictEqual(r.bars, { [t00]: { close: 100, long_5: { win: 1, timeEnd: t04 } }, [t04]: { close: 105, long_5: { win: -1, timeEnd: null } } })
+    })
+
+    it('opt.tps、opt.modes為空陣列者視為未給而取預設(4至10與long、short), 內容與快取檔皆同不給者; 不產出沒有任何止盈止損之快取', async function() {
+        //規格: 規則帳本R-KL-05
+        let { fdOhlc, fdParam } = buildFdOhlc('bkts-empty')
+        let build = async (name, o) => {
+            let fpJson = path.resolve(fdTmp, 'bkts-empty', `${name}.json`)
+            let r = await buildKLinesTpSl(fdOhlc, fdParam, fpJson, { keyOhlc: 'btc', ts: t00, te: t20, ...o })
+            assert.deepStrictEqual(JSON.parse(fs.readFileSync(fpJson, 'utf8')), r)
+            return r
+        }
+        let tps = [4, 5, 6, 7, 8, 9, 10]
+        let keysOf = (r) => Object.keys(r.bars[t00])
+        for (let [i, [o, oRef, tpsExp, modesExp]] of [
+            [{}, {}, tps, ['long', 'short']],
+            [{ tps: [] }, {}, tps, ['long', 'short']],
+            [{ modes: [] }, {}, tps, ['long', 'short']],
+            [{ tps: [], modes: [] }, {}, tps, ['long', 'short']],
+            [{ tps: [], modes: ['short'] }, { modes: ['short'] }, tps, ['short']],
+            [{ tps: [5], modes: [] }, { tps: [5] }, [5], ['long', 'short']],
+        ].entries()) {
+            let r = await build(`a${i}`, o)
+            assert.deepStrictEqual(r, await build(`b${i}`, oRef), JSON.stringify(o))
+            assert.deepStrictEqual([r.meta.tps, r.meta.modes], [tpsExp, modesExp], JSON.stringify(o))
+            assert.deepStrictEqual(keysOf(r).sort(), ['close', ...modesExp.flatMap((m) => tpsExp.map((p) => `${m}_${p}`))].sort(), JSON.stringify(o))
+        }
     })
 
     it('fdOhlc非資料夾時reject', async function() {

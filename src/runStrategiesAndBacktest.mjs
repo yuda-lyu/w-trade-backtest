@@ -3,22 +3,24 @@ import each from 'lodash-es/each.js'
 import chkPath from 'wsemi/src/chkPath.mjs'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
 import isbol from 'wsemi/src/isbol.mjs'
-import isearr from 'wsemi/src/isearr.mjs'
-import fsIsFolder from 'wsemi/src/fsIsFolder.mjs'
+import isarr1 from 'wsemi/src/isarr1.mjs'
 import WDataTdprovide from 'w-data-tdprovide/src/WDataTdprovide.mjs'
 import runStrategies from './runStrategies.mjs'
 import { genReportHtml } from './genReportCore.mjs'
+import { chkFdRead, getStrategyKeys, buildGetSeries } from './readSource.mjs'
 import { writeText, toJson, chkFdTest } from './writeOutput.mjs'
 
 
 /**
  * 執行多策略回測並輸出訂單、摘要與報告檔案
  *
- * 以w-data-tdprovide讀取fdOhlc與fdParam資料夾數據，建立timeStart至timeEnd範圍之序列查詢函數後執行runStrategies
+ * 以w-data-tdprovide讀取fdOhlc與fdParam資料夾內各策略所用之數據檔(各策略之keyOhlc與各條件之key)，建立timeStart至timeEnd範圍之序列查詢函數後執行runStrategies
+ * timeStart與timeEnd須落在K線與各策略所用數據檔之共同範圍：timeStart早於K線之起始(訊息為`invalid timeStart: must be >= timeStartData`，錯誤帶timeStartData)或timeEnd晚於任一所用數據檔之結束(訊息為`invalid timeEnd: must be <= timeEndData`，錯誤帶timeEndData)時reject；資料夾內未使用之數據檔不讀取，其起訖較短或內容無效皆不影響
+ * fdOhlc與fdParam只供讀取，可為指向資料夾之連結(符號連結、junction)
  * 合併結果命名為'全部策略'，並輸出orders.json、summary.json、report.html至fdTest資料夾
  * fdOhlc或fdParam非資料夾、strategies非有效陣列、fdTest無效時reject，且先於讀取數據、任何策略之執行與寫檔
  * fdTest為寫入目標，須為有效路徑字串(wsemi chkPath，不可純空白)，無效即reject而不改用其他位置(即使三個write選項皆為false)；為相對路徑者於呼叫時即依當時之工作目錄解析；任一檔案寫出失敗時reject，訊息為`invalid fdTest: must allow writing files`(不含路徑，系統錯誤碼設於錯誤之code)
- * 所要寫出之orders.json、summary.json、report.html任一即為本次讀入之數據檔(fdOhlc與fdParam第1層之全部json檔，不只所用到之序列)時，於讀取數據與寫檔之前reject而不寫出任何檔案，訊息為`invalid fdTest: must be a folder where orders.json is a file other than the data files in fdOhlc`(檔名為該輸出檔，資料夾為fdOhlc或fdParam)，以檔案身分判斷(相對路徑、大小寫、硬連結等同一檔之他種寫法亦然)；write選項為false而不寫出之檔不檢
+ * 所要寫出之orders.json、summary.json、report.html任一即為數據檔(fdOhlc與fdParam第1層之全部json檔，不只所用到之序列)時，於讀取數據與寫檔之前reject而不寫出任何檔案，訊息為`invalid fdTest: must be a folder where orders.json is a file other than the data files in fdOhlc`(檔名為該輸出檔，資料夾為fdOhlc或fdParam)，以檔案身分判斷(相對路徑、大小寫、硬連結等同一檔之他種寫法亦然)；write選項為false而不寫出之檔不檢
  * 於Windows上，目標檔正被其他程式開啟時亦視為寫出失敗；此時回測已算完但結果不會回傳，先寫出之檔案保留，關閉該程式後重新執行即可
  * strategies之sid無法序列化為JSON(BigInt、循環參考、toJSON拋錯等)時reject而不寫出任何檔案，訊息為`invalid strategies: must be serializable to JSON`；三個write選項皆為false時不序列化，不因此reject
  * 個別策略執行失敗時略過而不reject，略過者列於回傳之skipped(見runStrategies)；skipped不寫入各輸出檔；全部策略皆執行失敗時reject而不寫出任何檔案，各策略之失敗原因設於錯誤之skipped
@@ -84,14 +86,12 @@ import { writeText, toJson, chkFdTest } from './writeOutput.mjs'
  */
 let runStrategiesAndBacktest = async (ott, fdOhlc, fdParam, strategies, timeStart, timeEnd, fdTest, opt = {}) => {
 
-    if (!fsIsFolder(fdOhlc)) {
-        throw new Error(`invalid fdOhlc: must be an existing folder`)
-    }
-    if (!fsIsFolder(fdParam)) {
-        throw new Error(`invalid fdParam: must be an existing folder`)
-    }
+    //check, 只供讀取故指向資料夾之連結亦可
+    chkFdRead(fdOhlc, 'fdOhlc')
+    chkFdRead(fdParam, 'fdParam')
+
     //check
-    if (!isearr(strategies)) {
+    if (!isarr1(strategies)) { //不以isearr判斷(單一空元素如[{}]亦回false), 無效之策略由runStrategies列為略過
         throw new Error(`invalid strategies: must be a non-empty array`)
     }
 
@@ -108,14 +108,14 @@ let runStrategiesAndBacktest = async (ott, fdOhlc, fdParam, strategies, timeStar
     let writeSummary = rd('writeSummary', true, isbol, 'a boolean', 'true')
     let writeReport = rd('writeReport', true, isbol, 'a boolean', 'true')
 
-    //check, 輸出檔即為本次讀入之數據檔時會覆寫數據, 故於讀取數據與寫檔之前拒絕
+    //check, 輸出檔即為數據檔時會覆寫數據, 故於讀取數據與寫檔之前拒絕
     chkFdTest(fdTest, { writeOrders, writeSummary, writeReport }, { fdOhlc, fdParam })
 
     //wdp
     let wdp = WDataTdprovide(fdOhlc, fdParam)
 
-    //funGetSeries
-    let funGetSeries = await wdp.buildGetTimeSeriesByTimeRange(timeStart, timeEnd)
+    //funGetSeries, 只讀取各策略所用之數據檔, 夾內其他檔之起訖較短或內容無效皆不影響
+    let funGetSeries = await buildGetSeries(wdp, getStrategyKeys(strategies), timeStart, timeEnd)
 
     //runStrategies
     let r = await runStrategies(ott, strategies, funGetSeries, {})

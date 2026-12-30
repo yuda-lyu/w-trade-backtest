@@ -9,7 +9,7 @@ import ott from '../src/ott.mjs'
 import { mulberry32, buildTimes } from './unit-setup.mjs'
 
 
-//規格來源: src/buildStrategyFastSession.mjs 之JSDoc「評估期之加速(輸出與逐棒判斷逐位相同)」與規則帳本 R-FAST-02
+//規格來源: src/buildStrategyFastSession.mjs 之JSDoc「評估期之加速(輸出與逐棒判斷逐位相同)」與規則帳本 R-FAST-02(S1~S11)、R-FAST-03(S12~S15)
 //  S1 同一session先後評估不同條件組(遮罩與名義函數跨次重用), 每次之摘要與訂單須與「全新session之首次評估」逐位相同(快取不得串味), 亦與官方全鏈(runStrategy)對應欄位嚴格相等
 //  S2 遮罩路徑(conds全為'and')之觸發同逐棒判斷: 嚴格比較(等於門檻不觸發)、sym為'>'比大於'<'比小於(其餘拒收, 見R-COND-01)、任一cond缺值整棒跳過; 首棒、末棒、32位元字界(第31、32、63、64棒)皆同
 //  S3 有'or'條件者逐棒判斷(原式), 結果同官方; th為數字字串者轉為Number後評估, 結果與給數字者逐位相同
@@ -17,18 +17,29 @@ import { mulberry32, buildTimes } from './unit-setup.mjs'
 //  S5 遮罩快取上限(每個session 32 MiB, 以各遮罩之資料位元組加固定開銷300位元組累計): 累計恰至上限, 其後不再配置, 所占記憶體不再增加, 且結果不變
 //  S6 讀取與轉型之次數: th為物件(含有valueOf者)於入口即拒收而不轉型(R-COND-01); settings.unit之各欄(數值路徑)每次評估只讀一次並以所讀之值計算
 //  S7 settings.unit之讀取與判型之次序、次數與throw同原式(buildBaseUnitNotional): rule之欄為數值而無效時其後之欄不讀(其後為會throw之存取子亦同訊息), unit或rule非一般物件亦同
-//  S8 conds有洞(稀疏陣列)等逐棒判斷才知結果者走原式: 洞之前之條件全缺值即走不到洞而不throw, 走到洞者throw同訊息
-//  S9 遮罩之建立與重用(以Uint32Array配置次數觀察): 每組(序列, 方向, th)首見建一次、跨次重用(th依SameValueZero, 數字字串以轉換值計); 含'or'、conds有洞者與被拒收者不建
+//  S8 conds之各元素皆於任何進場之前以索引檢測: 有空位(稀疏陣列)者不論其前之條件是否成立皆throw, 訊息同該元素沒有key; 陣列之自有方法被改寫者不影響結果
+//  S9 遮罩之建立與重用(以Uint32Array配置次數觀察): 每組(序列, 方向, th)首見建一次、跨次重用(th依SameValueZero, 數字字串以轉換值計); 含'or'者與被拒收者(含conds有空位)不建
 //  S10 小根數(40根)時固定開銷使上限接近實際記憶體: 遮罩數恰為floor(32 MiB/(8+300)), 快取之記憶體增量與上限同量級(獨立行程量測, test/tools/maskHeapRunner.mjs)
 //  S11 累計恰等於上限之遮罩仍快取(上限為「至多32 MiB」)
+//  S12 先觸結果(first-touch表)之建立與重用(以Int32Array配置次數觀察): 每組(tp, sl)首見建一次、跨次重用(數字字串以轉換值計), opt.tpsls預建者同樣重用
+//  S13 先觸結果快取上限(每個session 64 MiB, 以各表之資料位元組〔每根5位元組〕加固定開銷600位元組累計): 達上限後淘汰最久未用者(取用即更新), opt.tpsls預建者計入, 淘汰後再用到時重建而結果不變
+//  S14 小根數(40根)時固定開銷計入上限: 可留之表數恰為floor(64 MiB/(200+600))
+//  S15 每表只存評估所讀之兩欄: 40根時超過上限之評估後, 記憶體增量與上限同量級(獨立行程量測, test/tools/ftHeapRunner.mjs)
 
 
 //MASK_CAP_BYTES, MASK_OVERHEAD_BYTES, 遮罩快取之上限與每個遮罩累計時另加之固定開銷(位元組), 規格見規則帳本R-FAST-02
 let MASK_CAP_BYTES = 32 * 1024 * 1024
 let MASK_OVERHEAD_BYTES = 300
 
+//FT_CAP_BYTES, FT_OVERHEAD_BYTES, 先觸結果快取之上限與每個表累計時另加之固定開銷(位元組), 規格見規則帳本R-FAST-03
+let FT_CAP_BYTES = 64 * 1024 * 1024
+let FT_OVERHEAD_BYTES = 600
+
 //fpHeapRunner, 小根數時遮罩快取實際占用之量測行程
 let fpHeapRunner = fileURLToPath(new URL('./tools/maskHeapRunner.mjs', import.meta.url))
+
+//fpFtHeapRunner, 小根數時先觸結果快取實際占用之量測行程
+let fpFtHeapRunner = fileURLToPath(new URL('./tools/ftHeapRunner.mjs', import.meta.url))
 
 //keysSummary, 快速評估摘要與官方摘要須嚴格相等之欄位(同unit-buildStrategyFastSession)
 let keysSummary = [
@@ -160,6 +171,28 @@ let countMaskAlloc = (nw, fn) => {
     }
     finally {
         globalThis.Uint32Array = U32
+    }
+    return count
+}
+
+
+//countFtAlloc, 執行fn期間計數長度為n之Int32Array配置次數(本套件只有先觸結果之出場位移配置Int32Array, 每建一表一次), 結束即還原全域
+let countFtAlloc = (n, fn) => {
+    let I32 = globalThis.Int32Array
+    let count = 0
+    globalThis.Int32Array = class extends I32 {
+        constructor(...args) {
+            super(...args)
+            if (this.length === n) {
+                count++
+            }
+        }
+    }
+    try {
+        fn()
+    }
+    finally {
+        globalThis.Int32Array = I32
     }
     return count
 }
@@ -604,7 +637,7 @@ describe('buildStrategyFastSession 評估期之加速(遮罩與名義函數之�
         }
     })
 
-    it('S8 conds有洞或map所得為空時走逐棒判斷(原式): 走不到洞即不throw, 走到洞throw同訊息; 無條件即各棒皆觸發', function() {
+    it('S8 conds有空位者一律於任何進場之前throw(不論其前之條件是否成立), 訊息同該元素沒有key; 陣列之map被改寫者結果不變', function() {
         let n = 8
         let times = buildTimes(n)
         let arrOhlc = times.map((time, i) => ({ time, Open: 100 + i, High: 120 + i, Low: 80 + i, Close: 101 + i }))
@@ -612,27 +645,26 @@ describe('buildStrategyFastSession 評估期之加速(遮罩與名義函數之�
         let sess = buildStrategyFastSession({ arrOhlc, mode: 'long', serieses })
         let ev = (conds) => sess.evaluate({ conds, tp: 0.05, sl: 0.05, settings: { uIni: 10000 } }, { withOrders: true })
 
-        //[全缺值之條件, 洞]: 逐棒判斷於第一個條件即略過該棒, 走不到洞
-        let c1 = new Array(2)
-        c1[0] = { key: 'none', sym: '>', th: 0.5 }
-        let r1 = ev(c1)
-        assert.strictEqual(r1.summary.numTrade, 0)
-        assert.strictEqual(r1.orders.length, 0)
-
-        //[有值之條件, 洞]與[洞, 洞]: 走到洞即throw
-        let c2 = new Array(2)
-        c2[0] = { key: 'a', sym: '>', th: 0.5 }
-        for (let c of [c2, new Array(2)]) {
-            assert.throws(() => ev(c), { name: 'TypeError', message: 'Cannot read properties of undefined (reading \'arr\')' })
+        //[全缺值之條件, 空位]、[有值之條件, 空位]、[空位, 空位]、[空位]: 皆throw, 索引為第一個空位
+        for (let [key, len, ind] of [['none', 2, 1], ['a', 2, 1], ['a', 4, 1], [null, 2, 0], [null, 1, 0]]) {
+            let c = new Array(len)
+            if (key !== null) {
+                c[0] = { key, sym: '>', th: 0.5 }
+            }
+            assert.throws(() => ev(c), { name: 'Error', message: `invalid conds[${ind}].key: must be a non-empty string` }, `${key} ${len}`)
         }
 
-        //conds之map所得為空(conds本身非空): 逐棒判斷無條件, 各棒皆觸發
-        let c3 = [{ key: 'a', sym: '>', th: 0.5 }]
-        c3.map = () => []
-        assert.strictEqual(ev(c3).summary.numTrade, n)
+        //陣列之map被改寫者: 仍以各元素判斷
+        for (let th of [0.5, 1.5]) {
+            let c = [{ key: 'a', sym: '>', th }]
+            let nTrade = ev(c).summary.numTrade
+            assert.strictEqual(nTrade, th === 0.5 ? n : 0)
+            c.map = () => []
+            assert.strictEqual(ev(c).summary.numTrade, nTrade)
+        }
     })
 
-    it('S9 遮罩之建立與重用: 每組(序列, 方向, th)只建一次且跨次重用(0與-0同組, 數字字串以轉換值計); 含or、有洞者與被拒收者不建遮罩', function() {
+    it('S9 遮罩之建立與重用: 每組(序列, 方向, th)只建一次且跨次重用(0與-0同組, 數字字串以轉換值計); 含or者與被拒收者(含conds有空位)不建遮罩', function() {
         let n = 70 //遮罩為3個32位元字
         let nw = 3
         let times = buildTimes(n)
@@ -673,7 +705,7 @@ describe('buildStrategyFastSession 評估期之加速(遮罩與名義函數之�
             ['th為包裝物件', [a(Object(0.85))], 0, msgTh],
             ['原型鏈上之名toString', [{ key: 'toString', sym: '>', th: 0.75 }], 0, msgKey],
             ['原型鏈上之名constructor', [{ key: 'constructor', sym: '<', th: 0.75 }], 0, msgKey],
-            ['conds有洞', holed, 0],
+            ['conds有空位', holed, 0, 'invalid conds[1].key: must be a non-empty string'],
         ]
         for (let [tag, conds, exp, msg] of steps) {
             let msgR = null
@@ -714,6 +746,95 @@ describe('buildStrategyFastSession 評估期之加速(遮罩與名義函數之�
             }
         })
         assert.strictEqual(nMask, nCap)
+    })
+
+    it('S12 先觸結果之建立與重用: 每組(tp, sl)只建一次且跨次重用, 數字字串以轉換值計, opt.tpsls預建者同樣重用', function() {
+        let rng = mulberry32(20261212)
+        let cs = genOhlcSer(rng, 90)
+        let sess = null
+        let nPre = countFtAlloc(90, () => {
+            sess = buildStrategyFastSession({ arrOhlc: cs.arrOhlc, mode: 'long', serieses: cs.serieses, tpsls: [{ tp: 0.02, sl: 0.03 }, { tp: '0.04', sl: 0.03 }, { tp: 0.02, sl: '0.03' }] })
+        })
+        assert.strictEqual(nPre, 2)
+        let ev = (tp, sl) => sess.evaluate({ conds: [{ key: 'k0', sym: '>', th: 0 }], tp, sl })
+        for (let [tp, sl, exp] of [[0.02, 0.03, 0], [' 0.02 ', '3e-2', 0], [0.04, 0.03, 0], [0.03, 0.02, 1], [0.03, 0.02, 0], ['0.03', 0.02, 0], [0.02, 0.02, 1], [0.03, 0.03, 1], [0.02, 0.03, 0], [0.02, 0.02, 0]]) {
+            assert.strictEqual(countFtAlloc(90, () => ev(tp, sl)), exp, `${tp} ${sl}`)
+        }
+    })
+
+    it('S13 先觸結果快取上限: 20萬根時可留67表, 達上限後淘汰最久未用者, 再用到時重建而結果同全新session', function() {
+        this.timeout(120000)
+        let n = 200000
+        let nCap = Math.floor(FT_CAP_BYTES / (n * 5 + FT_OVERHEAD_BYTES))
+        assert.strictEqual(nCap, 67, '鑑別前提')
+        let rng = mulberry32(20261213)
+        let t0 = Date.UTC(2020, 0, 1)
+        let c = 100
+        let arrOhlc = Array.from({ length: n }, (_, i) => {
+            c = 100 + (c - 100) * 0.99 + (rng() - 0.5) * 4
+            return { time: new Date(t0 + i * 60000).toISOString().slice(0, 19), Open: c, High: c * 1.01, Low: c * 0.99, Close: c }
+        })
+        let serieses = { k: arrOhlc.filter((v, i) => i % 997 === 0).map(({ time }) => ({ time, param: 1 })) }
+        let tpOf = (j) => 0.005 + j * 1e-5
+        let mk = (js) => buildStrategyFastSession({ arrOhlc, mode: 'long', serieses, tpsls: js.map((j) => ({ tp: tpOf(j), sl: 0.01 })) })
+        let sess = null
+        let alloc = (fn) => countFtAlloc(n, fn)
+        assert.strictEqual(alloc(() => {
+            sess = mk(Array.from({ length: nCap }, (_, j) => j))
+        }), nCap)
+        let ev = (s, j) => s.evaluate({ conds: [{ key: 'k', sym: '>', th: 0.5 }], tp: tpOf(j), sl: 0.01, settings: { uIni: 1000, uTrade: 100 } }, { withOrders: true })
+
+        //預建者恰至上限: 皆在快取內; 取用第0組使其成為最近所用
+        assert.strictEqual(alloc(() => ev(sess, nCap - 1)), 0)
+        assert.strictEqual(alloc(() => ev(sess, 0)), 0)
+        //新組: 淘汰最久未用之第1組, 第0組仍在; 再用到第1組時重建, 並淘汰第2組
+        assert.strictEqual(alloc(() => ev(sess, nCap)), 1)
+        assert.strictEqual(alloc(() => ev(sess, 0)), 0)
+        assert.strictEqual(alloc(() => ev(sess, 3)), 0)
+        let r1 = null
+        assert.strictEqual(alloc(() => {
+            r1 = ev(sess, 1)
+        }), 1)
+        assert.strictEqual(alloc(() => ev(sess, nCap)), 0)
+        assert.strictEqual(alloc(() => ev(sess, 2)), 1)
+
+        //重建者之結果同全新session
+        let fresh = mk([])
+        let ref = ev(fresh, 1)
+        assert.ok(ref.summary.numTradeFin > 100, '鑑別前提')
+        assert.ok(isDeepStrictEqual(r1, ref))
+        assert.ok(isDeepStrictEqual(ev(sess, 0), ev(fresh, 0)))
+
+        //預建超過上限者只留後列者
+        assert.strictEqual(alloc(() => {
+            sess = mk(Array.from({ length: nCap + 2 }, (_, j) => j))
+        }), nCap + 2)
+        assert.deepStrictEqual([nCap + 1, 2, 1].map((j) => alloc(() => ev(sess, j))), [0, 0, 1])
+    })
+
+    it('S14 先觸結果快取上限計入固定開銷: 40根時可留之表數恰為floor(64 MiB/(200+600))', function() {
+        this.timeout(120000)
+        let n = 40
+        let nCap = Math.floor(FT_CAP_BYTES / (n * 5 + FT_OVERHEAD_BYTES))
+        let arrOhlc = buildTimes(n).map((time) => ({ time, Open: 100, High: 101, Low: 99, Close: 100 }))
+        let sess = buildStrategyFastSession({ arrOhlc, mode: 'long', serieses: { k: [{ time: arrOhlc[0].time, param: 0 }] } })
+        let ev = (j) => sess.evaluate({ conds: [{ key: 'k', sym: '>', th: 1 }], tp: 0.05 + j * 1e-7, sl: 0.05 })
+        assert.strictEqual(countFtAlloc(n, () => {
+            for (let j = 0; j < nCap + 10; j++) {
+                ev(j)
+            }
+        }), nCap + 10)
+        //已淘汰者為最早之10組: 第10組仍在, 第9組須重建
+        assert.deepStrictEqual([10, 9].map((j) => countFtAlloc(n, () => ev(j))), [0, 1])
+    })
+
+    it('S15 先觸結果快取之實際占用: 40根時以10萬組相異止盈評估後, 記憶體增量與上限同量級', function() {
+        this.timeout(120000)
+        let p = spawnSync(process.execPath, ['--expose-gc', fpFtHeapRunner, '100000'], { encoding: 'utf8', windowsHide: true, timeout: 100000 })
+        assert.strictEqual(p.status, 0, String(p.stderr))
+        let { growBytes } = JSON.parse(p.stdout)
+        //量級: 須在上限之0.5~1.3倍(Node 26實測約63 MiB; 另存時間與盈虧等欄者約兩倍以上)
+        assert.ok(growBytes >= FT_CAP_BYTES * 0.5 && growBytes <= FT_CAP_BYTES * 1.3, `記憶體增量${(growBytes / 1048576).toFixed(1)} MiB, 應在32～83 MiB`)
     })
 
 })

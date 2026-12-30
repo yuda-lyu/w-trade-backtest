@@ -2,6 +2,7 @@ import path from 'path'
 import each from 'lodash-es/each.js'
 import chkFsResult from 'wsemi/src/chkFsResult.mjs'
 import fsIsSameFile from 'wsemi/src/fsIsSameFile.mjs'
+import fsRealPath from 'wsemi/src/fsRealPath.mjs'
 import fsTreeFolder from 'wsemi/src/fsTreeFolder.mjs'
 import fsWriteTextAtomic from 'wsemi/src/fsWriteTextAtomic.mjs'
 import getFileNameExt from 'wsemi/src/getFileNameExt.mjs'
@@ -88,7 +89,8 @@ let isSameFile = (fpA, fpB) => {
 /**
  * 檢查輸出資料夾內所要寫出之檔皆不是數據檔, 否則throw(內部用, 不入聚合入口與文件)
  *
- * 供以w-data-tdprovide之buildGetTimeSeriesByTimeRange讀取數據之入口，於讀取數據與寫檔之前呼叫；該函數讀入fdOhlc與fdParam第1層之全部json檔(不只所用到之序列)，輸出檔為其中之一時會覆寫該數據而無從回復
+ * 供以w-data-tdprovide讀取數據之入口，於讀取數據與寫檔之前呼叫；fdOhlc與fdParam第1層之全部json檔皆為數據檔(不只本次所用到之序列)，輸出檔為其中之一時會覆寫該數據而無從回復
+ * fdOhlc或fdParam為連結者以其所指之資料夾列舉(fsTreeFolder不列舉本身為連結之資料夾)，檔案身分之比對亦跟進連結
  * 訊息為`invalid fdTest: must be a folder where orders.json is a file other than the data files in fdOhlc`(檔名為該輸出檔，資料夾為fdOhlc或fdParam)，不含路徑
  *
  * @function
@@ -112,7 +114,7 @@ let chkFdTest = (fdTest, writes, fds) => {
     })
 
     each(fds, (fd, name) => {
-        each(fsTreeFolder(fd, { levelLimit: 1 }), (v) => {
+        each(fsTreeFolder(fsRealPath(fd) ?? fd, { levelLimit: 1 }), (v) => {
             if (v.isFolder || getFileNameExt(v.name) !== 'json') { //判準同w-data-tdprovide之列舉
                 return
             }

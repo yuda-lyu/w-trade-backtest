@@ -19,7 +19,7 @@ import { t00, t08, t16, t20, buildArrOhlc, buildArrSig, buildOrders, buildFdTmp 
 
 //規格來源: 規則帳本R-NUM-06(跨套件規格〈輸入參數之檢測機制〉K4、K7、§11「影響下單數量或金額之opt」、V19、V20), src/parseSettings.mjs之parseNumReq、readNumOpt(內部用, 不入聚合入口)
 //  R-NUM-06: 函數層之數字參數與settings同一判準(parseNum): 給了須為有效數字(數字或數字字串)且符合範圍(正數或非負數), 通過即轉為Number且其後只用轉換值(給數字字串之輸出與給數字逐位相同), 無效即throw/reject、不改用預設, 訊息固定且不含輸入值;
-//    未給(undefined或null): 位置參數與無預設值者亦拒收, 有預設值之選項取預設
+//    未給(undefined或null): 位置參數與無預設值者亦拒收, 有預設值之選項取預設; 惟genKLinesTpSl之opt.tp、opt.sl給null為不設該側(兩者皆null者拒收), 見unit-genKLinesTpSl
 
 
 let fdTmp = buildFdTmp('parseNumArgs')
@@ -139,11 +139,15 @@ describe('函數層數字參數之檢測與轉型', function() {
         assert.equal(n, 17 * 21 + 16 * 3) //17站點 × 21個無效值, 其中16站點(正數)另有3個
     })
 
-    it('未給(undefined、null): 無預設值者拒收, 有預設值者之輸出同給預設值', async function() {
+    it('未給(undefined、null): 無預設值者拒收, 有預設值者之輸出同給預設值; 惟genKLinesTpSl之opt.tp、opt.sl給null為不設該側', async function() {
         for (let [name, desc, v, def, fn, where] of sites) {
             for (let u of [undefined, null]) {
                 let r = await run(() => fn(u))
-                if (def === null) {
+                if (u === null && where === 'genKLinesTpSl') {
+                    assert.deepEqual(r, await run(() => fn(Number.MAX_VALUE)), `${where} ${name}`) //永不觸發之值所得相同
+                    assert.equal(r.err, undefined)
+                }
+                else if (def === null) {
                     assert.deepEqual(r, { err: `invalid ${name}: must be ${desc}` }, `${where} ${name}`)
                 }
                 else {

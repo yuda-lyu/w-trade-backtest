@@ -1,5 +1,5 @@
 import assert from 'assert'
-import { parseBarTime, cmpBarTime, isSameBarTime, sortByBarTime, accumByBarTime, buildAlignBarTime, chkOhlcTime, calcBtDays, calcDayHoldSpan, calcDayHoldOpen } from '../src/barTime.mjs'
+import { isBarTime, parseBarTime, cmpBarTime, isSameBarTime, sortByBarTime, accumByBarTime, buildAlignBarTime, chkOhlcTime, calcBtDays, calcDayHoldSpan, calcDayHoldOpen } from '../src/barTime.mjs'
 import calcOrdersRatio from '../src/calcOrdersRatio.mjs'
 import calcOrdersSummarySimple from '../src/calcOrdersSummarySimple.mjs'
 import ott from '../src/ott.mjs'
@@ -157,6 +157,25 @@ describe('cmpBarTime, chkOhlcTime', function() {
         for (let ts of [[`${a}Z`, `${c}+08:00`.replace('08:00:00+', '12:00:00+'), `${c}.000Z`], ['2020-01-01', b, `${c}.000`], [a, '2020-01-01T01:00:00+24:00', b], [`${a}Z`, '2020-01-01 02:00:00', `${b}Z`]]) {
             assert.strictEqual(chk(ts), undefined, String(ts))
         }
+    })
+
+    it('耗時: chkOhlcTime另檢各根之time是否有效者(5萬根同一寫法), 不到同一行程內逐根以isBarTime判定者之五分之三', function() {
+        //規格: 規則帳本R-BAR-01; 與前一有效時間同一寫法且同一日者只檢其時分秒. 各取3次之最小值而比其比值, 不比絕對時間
+        this.timeout(60000)
+        let rows = Array.from({ length: 50000 }, (_, i) => ({ time: new Date(Date.UTC(2015, 0, 1) + i * 3600000).toISOString().slice(0, 19) }))
+        let cost = (fn) => Math.min(...[1, 2, 3].map(() => {
+            let t = performance.now()
+            fn()
+            return performance.now() - t
+        }))
+        let r = 0
+        for (let k = 0; k < 3; k++) { //比值受其他行程干擾時重量, 三次皆不符才為紅
+            r = cost(() => chkOhlcTime(rows, 'arrOhlc', 'all')) / cost(() => rows.forEach((v) => isBarTime(v.time)))
+            if (r < 0.6) {
+                break
+            }
+        }
+        assert.ok(r < 0.6, `比值 ${r}`)
     })
 
     it('chkOhlcTime: 隨機序列(各種寫法、重複、倒序、混用、無效)之判定同逐項推得者', function() {

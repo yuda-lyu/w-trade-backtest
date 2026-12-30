@@ -10,13 +10,18 @@ import { parseBarTime, chkTimeRange, sortByBarTime, accumByBarTime, calcBtDays }
 import { parseNumReq } from './parseSettings.mjs'
 
 
+//STD_ZERO_REL, 日盈虧比例之標準差視為0之相對容許值(相對於日成長倍率1+|平均|): 各單之日盈虧比例皆相同時, 平均值之捨入誤差使標準差為1e-17等非0之值, 夏普值會成為上下限; 各單之日盈虧比例由成長倍率算得, 其捨入誤差亦以成長倍率為準, 故不只取相對於平均值
+let STD_ZERO_REL = 1e-12
+
+
 /**
  * 統計全部訂單之回測摘要
  *
  * 統計交易次數、勝率、最大回撤、最大持倉、夏普值、最終權益與各盈虧比例等欄位
  * 訂單依timeStart之時刻排序，持倉金額與筆數依時刻累計(各單之時差寫法可不同，同一時刻之進出場併計後才取持倉)
  * 訂單需先經calcOrders結算(含uEquity)與calcOrdersRatio計算(含dayHold與rProfitOrLossDay，夏普值計算所需)
- * btDays為timeOhlcStart至timeOhlcEnd(首根與末根K線之開盤時刻)之日差(截斷為整數；以wsemi getTimeDiff計兩標籤之差，不帶時差者為牆鐘差、不受時區之日光節約影響，皆帶時差者為時刻差；兩者之檢測見下)，btYears為btDays/365，年化與等效年化以btYears換算；夏普值為dayHold加權之日盈虧比例平均除以加權標準差再乘sqrt(252)
+ * btDays為timeOhlcStart至timeOhlcEnd(首根與末根K線之開盤時刻)之日差(截斷為整數；以wsemi getTimeDiff計兩標籤之差，不帶時差者為牆鐘差、不受時區之日光節約影響，皆帶時差者為時刻差；兩者之檢測見下)，btYears為btDays/365，年化與等效年化以btYears換算；夏普值為dayHold加權之日盈虧比例平均除以加權標準差再乘sqrt(252)，截於-10至10；已平倉不足2筆、已平倉之持倉日數合計不大於1，或各單之日盈虧比例皆相同(標準差為0或僅為捨入誤差)者為0
+ * 沒有已平倉單者(皆未平倉，或沒有任何訂單)權益未變：uEquityFinal為uIni，uCumuProfitOrLossFinal為0，累計盈虧比例、等效盈虧比例與其年化皆為'0.00%'
  * opt.timeBasis為'span'(須同時給opt.intervalSec)時btDays計至末根收盤(timeOhlcEnd加opt.intervalSec秒)，btYears、年化、等效年化隨之改變；未給或'open'時不變，只給opt.intervalSec亦不變；夏普值之年化因子不隨之改變；'span'時timeOhlcEnd須為末根K線之開盤時刻(傳入窗之結束時刻會多算一根)；不檢查opt.intervalSec與K線之實際間距(不符時btDays失真)
  * uIni收數字或數字字串並轉為Number(其後只用轉換值)，非正數(含Infinity)時throw(訊息為`invalid uIni: must be a positive number`；1.1.70以前之簽章為calcOrdersSummary(ott, uIni, …)，舊呼叫之第一參數為函數亦以此訊息throw，不靜默錯位)；timeOhlcStart、timeOhlcEnd須為有效時間字串(日期須存在；不帶時差之日、秒、毫秒時間，或帶時差之秒、毫秒時間)，否則throw(訊息為`invalid timeOhlcStart: must be a time string`或timeOhlcEnd)，兩者一帶一不帶時差時亦throw(訊息為`invalid timeOhlcEnd: must be a time string with a UTC offset if and only if timeOhlcStart has one`)，不檢兩者之先後；ordersAll內有訂單之timeStart非有效字串時throw(訊息為`invalid ordersAll: must be an array of orders with a non-empty timeStart string`)；opt.intervalSec非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis非'open'或'span'、或為'span'而未給opt.intervalSec時throw
  *
@@ -222,6 +227,11 @@ let calcOrdersSummary = (uIni, ordersAll, timeOhlcStart, timeOhlcEnd, opt = {}) 
         uEquityFinal = get(ordersFin, `${ind}.uEquity`, '') //最終權益(USDT)
         uCumuProfitOrLossFinal = get(ordersFin, `${ind}.uCumuProfitOrLoss`, '') //最終盈虧(USDT)
         rCumuProfitOrLossFinal = get(ordersFin, `${ind}.rCumuProfitOrLoss`, '') //最終盈虧比例(%)
+        if (numTradeFin === 0) { //沒有已平倉單(皆未平倉, 或沒有任何訂單)者權益未變, 同有已平倉單而盈虧為0(若為空字串, 其與uIni之差會被當成虧損全部本金)
+            uEquityFinal = uIni
+            uCumuProfitOrLossFinal = 0
+            rCumuProfitOrLossFinal = '0.00%'
+        }
     }
 
     //rEquivalentDrawdown, 使用最大回撤時之最大盈虧, 扣掉初始資金, 再基於全部交易後才能得知的最大持倉, 換算出等效最大回撤比例
@@ -280,7 +290,7 @@ let calcOrdersSummary = (uIni, ordersAll, timeOhlcStart, timeOhlcEnd, opt = {}) 
         }
 
         //rSharpe, 夏普值
-        if (rStdProfitOrLossDay > 0) {
+        if (rStdProfitOrLossDay > STD_ZERO_REL * (1 + Math.abs(rAvgProfitOrLossDay))) {
             rSharpe = (rAvgProfitOrLossDay / rStdProfitOrLossDay) * Math.sqrt(252)
         }
         if (rSharpe < -10) {

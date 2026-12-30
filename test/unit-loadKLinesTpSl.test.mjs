@@ -234,6 +234,78 @@ describe('loadKLinesTpSl', function() {
         }
     })
 
+    it('給opt.unit而進場價(close)為0或負值時throw, 訊息與索引同calcOrders之拒收; 未用到之K線不影響', function() {
+        //規格: 規則帳本R-MISS-02; 索引為該單於回傳訂單之位置(依時刻排序, 濾除查無者之後)
+        let unit = { rule: { stepSize: 0.001, minQty: 0.001, minNotional: 5 } }
+        let bar = (close) => ({ close, long_5: { win: -1, timeEnd: null }, short_5: { win: -1, timeEnd: null } })
+        for (let close of [0, -100, '0', '-5', -0]) {
+            let { ordersFromBars } = loadKLinesTpSl({ meta: { modes: ['long', 'short'], tps: [5] }, bars: { [t00]: bar(100), [t04]: bar(close), [t08]: bar(100) } })
+            for (let mode of ['long', 'short']) {
+                for (let [ts, ind] of [[[t04], 0], [[t08, t04, t00], 1], [['x', t04], 0]]) {
+                    assert.throws(() => ordersFromBars(mode, 5, ts, { unit }), { message: `invalid orders[${ind}].priceStart: must be a positive number` }, `${mode} ${close} ${ts.length}`)
+                    assert.strictEqual(ordersFromBars(mode, 5, ts)[ind].modeResult, '') //對照: 未給unit者維持未結
+                }
+                assert.strictEqual(ordersFromBars(mode, 5, [t00, t08], { unit }).length, 2)
+            }
+        }
+        //小於1之正數為有效之進場價; 名義門檻為5*(1+0.1)=5.5(buffer未給取0.1), 0.5者數量為11, 0.001者為5500, 名義皆恰為5.5
+        for (let close of [0.5, 0.001]) {
+            let { ordersFromBars } = loadKLinesTpSl({ meta: { modes: ['long'], tps: [5] }, bars: { [t00]: bar(close) } })
+            let [o] = ordersFromBars('long', 5, [t00], { unit })
+            assert.deepStrictEqual([o.priceStart, o.uTrade], [close, 5.5])
+        }
+    })
+
+    it('fpJson可為快取檔內容之Uint8Array(含Buffer)或已解析之物件: 結果同給路徑者; 不改寫亦不保留呼叫端之物件', async function() {
+        //規格: 規則帳本R-KL-04
+        let fpJson = await buildCache('lkts-forms')
+        let text = fs.readFileSync(fpJson, 'utf8')
+        let list = (r) => [r.meta, r.bars, ...['long', 'short'].map((m) => r.ordersFromBars(m, 5, [t00, t04, t08, t16], { uTrade: 100 }))]
+        let ref = list(loadKLinesTpSl(fpJson))
+        let bufBom = Buffer.concat([Buffer.from([0xEF, 0xBB, 0xBF]), Buffer.from(text, 'utf8')])
+        let wide = new Uint8Array(Buffer.byteLength(text) + 8)
+        wide.set(Buffer.from(text, 'utf8'), 5)
+        for (let [lb, v] of [['Buffer', Buffer.from(text, 'utf8')], ['Uint8Array', new Uint8Array(Buffer.from(text, 'utf8'))], ['檔首有BOM', bufBom], ['較大緩衝區之一段', wide.subarray(5, wide.length - 3)], ['物件', JSON.parse(text)]]) {
+            assert.deepStrictEqual(list(loadKLinesTpSl(v)), ref, lb)
+        }
+        //物件: 載入後改動原物件不影響, 載入後之bars亦非原物件; 原物件不被改寫(凍結者可用)
+        let freeze = (o) => {
+            Object.values(o).forEach((v) => v !== null && typeof v === 'object' && freeze(v))
+            return Object.freeze(o)
+        }
+        assert.deepStrictEqual(list(loadKLinesTpSl(freeze(JSON.parse(text)))), ref)
+        let obj = JSON.parse(text)
+        let r = loadKLinesTpSl(obj)
+        obj.bars[t00].close = 1
+        obj.bars[t04].long_5.win = 9
+        obj.meta.tps.push(99)
+        assert.deepStrictEqual(list(r), ref)
+        //位元組: 載入後改動不影響
+        let u8 = new Uint8Array(Buffer.from(text, 'utf8'))
+        r = loadKLinesTpSl(u8)
+        u8.fill(0)
+        assert.deepStrictEqual(list(r), ref)
+        //buildKLinesTpSl之回傳值可直接使用
+        let built = await buildKLinesTpSl(path.resolve(fdTmp, 'lkts-forms', 'data-ohlc'), path.resolve(fdTmp, 'lkts-forms', 'data-param'), fpJson, { keyOhlc: 'btc', ts: t00, te: t20, tps: [5], modes: ['long', 'short'] })
+        assert.deepStrictEqual(list(loadKLinesTpSl(built)), ref)
+    })
+
+    it('fpJson為Uint8Array或物件而內容無效者, 訊息同檔案內容無效者; 其他種類之值同非有效路徑', function() {
+        //規格: 規則帳本R-KL-04
+        let msg = { message: 'invalid fpJson: must be a cache file written by buildKLinesTpSl' }
+        for (let c of ['', '{"secret":', 'null', '5', '[]', '{}', '{"meta":{}}', '{"meta":{},"bars":[]}']) {
+            assert.throws(() => loadKLinesTpSl(Buffer.from(c, 'utf8')), msg, c)
+        }
+        let loop = { meta: {}, bars: {} }
+        loop.meta.self = loop
+        for (let [lb, o] of [['空物件', {}], ['缺bars', { meta: {} }], ['bars為陣列', { meta: {}, bars: [] }], ['meta為null', { meta: null, bars: {} }], ['循環參考', loop], ['BigInt', { meta: { a: 1n }, bars: {} }]]) {
+            assert.throws(() => loadKLinesTpSl(o), msg, lb)
+        }
+        for (let v of [undefined, null, 5, true, [], [1], new Map(), new Date(0), new Uint16Array(4), new ArrayBuffer(4), () => 'x']) {
+            assert.throws(() => loadKLinesTpSl(v), { message: 'invalid fpJson: must be a non-empty string' }, Object.prototype.toString.call(v))
+        }
+    })
+
     it('已結單盈虧與累計欄位與calcOrders逐欄一致', async function() {
         let fpJson = await buildCache('lkts-samewith-calcorders')
         let r = loadKLinesTpSl(fpJson)

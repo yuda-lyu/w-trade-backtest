@@ -128,7 +128,18 @@ describe('runStrategiesAndBacktest', function() {
     it('strategies非有效陣列時reject', async function() {
         let { fdOhlc, fdParam } = buildFdData('rsab-nostrategies')
         let fdTest = path.resolve(fdTmp, 'rsab-nostrategies', 'result')
-        await assert.rejects(runStrategiesAndBacktest(ott, fdOhlc, fdParam, [], t00, t20, fdTest), { message: `invalid strategies: must be a non-empty array` })
+        for (let v of [[], {}, 'x', null, undefined]) {
+            await assert.rejects(runStrategiesAndBacktest(ott, fdOhlc, fdParam, v, t00, t20, fdTest), { message: `invalid strategies: must be a non-empty array` })
+        }
+        //只有一個空元素者不是空陣列, 同其他無效之策略列為略過
+        for (let v of [{}, null, '']) {
+            await assert.rejects(runStrategiesAndBacktest(ott, fdOhlc, fdParam, [v], t00, t20, fdTest), (err) => {
+                assert.strictEqual(err.message, 'can not run any strategy')
+                assert.deepStrictEqual(err.skipped.map((s) => [s.index, s.message]), [[0, `invalid strategies[0].mode: must be one of 'long', 'short'`]])
+                return true
+            })
+        }
+        assert.strictEqual(fs.existsSync(fdTest), false)
     })
 
 })

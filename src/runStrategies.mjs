@@ -7,14 +7,14 @@ import size from 'lodash-es/size.js'
 import getDiagBriefErr from 'wsemi/src/getDiagBriefErr.mjs'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
 import isbol from 'wsemi/src/isbol.mjs'
-import isearr from 'wsemi/src/isearr.mjs'
+import isarr from 'wsemi/src/isarr.mjs'
 import iseobj from 'wsemi/src/iseobj.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import pmSeries from 'wsemi/src/pmSeries.mjs'
 import runStrategy, { readStrategy } from './runStrategy.mjs'
 import calcSummary from './calcSummary.mjs'
 import buildBaseUnitNotional from './buildBaseUnitNotional.mjs'
-import { parseBarTime, chkTimeRange, sortByBarTime } from './barTime.mjs'
+import { parseBarTime, chkTimeRange, cmpBarTime, sortByBarTime } from './barTime.mjs'
 import { parseMode, parseKeyCond } from './parseCond.mjs'
 import parseSettingsNum, { getSettingsReqKeys, isGiven } from './parseSettings.mjs'
 
@@ -23,6 +23,7 @@ import parseSettingsNum, { getSettingsReqKeys, isGiven } from './parseSettings.m
  * 執行多策略回測
  *
  * 逐策略呼叫runStrategy(withSummary:false)，各單附加策略sid後合併並依timeStart之時刻排序(各策略K線之時差寫法可不同)
+ * 合併摘要之起訖(timeOhlcStart、timeOhlcEnd)為未略過之各策略K線之起始最早者與結束最晚者，btDays與年化依此計；各策略K線之時間有帶時差者亦有不帶者時無從比較先後，計算摘要時reject，訊息為`invalid timeOhlcEnd: must be a time string with a UTC offset if and only if timeOhlcStart has one`
  * 以各策略settings.uIni總和為初始資金呼叫calcSummary統計合併摘要；策略之settings或settings.uIni未給(undefined或null)時以1000計(同runStrategy於settings整個未給時之預設)
  * 個別策略執行失敗(如取不到序列、mode或keyOhlc或conds未給)時略過該策略，其本金與訂單皆不計入，並列於回傳之skipped，各元素為{sid,index,message}：sid為該策略之sid(原值)，index為其於strategies之索引，message為固定訊息(如`invalid strategies[索引].keyOhlc: must be a non-empty string`)，其他錯誤為`can not run strategy (錯誤類別 錯誤碼)`(如`can not run strategy (Error ENOENT)`)，不含原始錯誤之文字；沒有略過者為空陣列；要原始錯誤時以runStrategy單獨執行該策略
  * 全部策略皆執行失敗時reject，訊息為`can not run any strategy`，各策略之失敗原因設於錯誤之skipped(形狀同回傳之skipped)
@@ -120,7 +121,7 @@ let runStrategies = async (ott, strategies, funGetSeries, opt = {}) => {
             parseMode(mode, `strategies[${k}].mode`)
         }
         let conds = get(strategy, 'conds', null)
-        if (isearr(conds)) {
+        if (isarr(conds)) { //空陣列與未給者由readStrategy列為略過
             each(conds, (cond, i) => {
                 parseKeyCond(cond, `strategies[${k}].conds`, i)
             })
@@ -226,8 +227,19 @@ let runStrategies = async (ott, strategies, funGetSeries, opt = {}) => {
         }
     })
 
-    //timeOhlcStart, timeOhlcEnd, 各策略ohlc起訖時間皆相同, 取最後一個策略者來使用
+    //timeOhlcStart, timeOhlcEnd, 各策略K線之起始最早者與結束最晚者(只取其一時, 其他策略之訂單會落在合併摘要之起訖之外而使回測天數與年化失真); 時刻相同而寫法不同者取最後一個策略之寫法, 最後一個策略不在其中時取先給者
     let { timeOhlcStart, timeOhlcEnd } = last(ranges)
+    each(ranges, (v) => {
+        if (withSummary) {
+            chkTimeRange(timeOhlcStart, v.timeOhlcEnd) //各策略之K線有帶時差者亦有不帶者時無從比較先後
+        }
+        if (cmpBarTime(v.timeOhlcStart, timeOhlcStart) < 0) {
+            timeOhlcStart = v.timeOhlcStart
+        }
+        if (cmpBarTime(v.timeOhlcEnd, timeOhlcEnd) > 0) {
+            timeOhlcEnd = v.timeOhlcEnd
+        }
+    })
 
     //summary
     let summary = {

@@ -54,8 +54,12 @@ let dayHoldOpenRef = (ts, te) => Math.round((msOf(te.slice(0, 10) + 'T00:00:00')
 let btDaysSpanRef = (ts, te, sec) => Math.trunc((msOf(te) + sec * 1000 - msOf(ts)) / MS_DAY)
 let btDaysOpenRef = (ts, te) => Math.trunc((msOf(te) - msOf(ts)) / MS_DAY)
 
-//sharpeRef, calcOrdersSummary之夏普值定義(dayHold加權, sqrt(252), 截於[-10,10])之獨立計算, 依timeStart序加總
+//sharpeRef, calcOrdersSummary之夏普值定義(dayHold加權, sqrt(252), 截於[-10,10]; 各單之日盈虧比例皆相同者沒有波動, 為0)之獨立計算, 依timeStart序加總
 let sharpeRef = (fins) => {
+    let rs = fins.map((o) => o.rDay)
+    if (Math.max(...rs) - Math.min(...rs) < 1e-12) {
+        return 0
+    }
     let rrW = 0
     let rrD = 0
     for (let o of fins) {

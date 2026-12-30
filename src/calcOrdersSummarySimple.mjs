@@ -26,6 +26,7 @@ import { parseNumReq } from './parseSettings.mjs'
  * opt.intervalSec非60之倍數之正整數或大於31536000(數字或整數字串)、opt.timeBasis非'open'或'span'、或為'span'而未給opt.intervalSec時throw
  * btDays以兩標籤之差計(同完整版，見calcOrdersSummary)
  * 訂單之排序與持倉之累計依時刻(同完整版)
+ * 沒有已平倉單者(皆未平倉，或沒有任何訂單)uEquityFinal為uIni(同完整版)
  * 不算drawdown、夏普值與累計曲線
  *
  * Unit Test: {@link https://github.com/yuda-lyu/w-trade-backtest/blob/master/test/unit-WTradeBacktest.test.mjs Github}
@@ -95,7 +96,7 @@ let calcOrdersSummarySimple = (uIni, ordersAll, timeOhlcStart, timeOhlcEnd, opt 
     let numTrade = ordersAll.length
     let numTradeFin = 0
     let nWin = 0
-    let uEquityFinal = '' //無已平倉時 '' (對齊原版 _.get 預設)
+    let uEquityFinal = uIni //沒有已平倉單者為初始資金(權益未變; 同完整版)
 
     //持倉變化事件: 下單 +uTrade, 平倉 -uTrade (long/short 皆 +1, 都佔用倉位)
     let deltas = []

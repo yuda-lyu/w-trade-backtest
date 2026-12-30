@@ -262,11 +262,27 @@ describe('時間之寫法不影響結果', function() {
         for (let fn of [(t) => wr(t, 480).replace('+08:00', '+07:00').replace(':00:00', ':30:00'), () => 'abc', (t) => t, () => '', () => undefined]) {
             assert.deepEqual(await run(arrOhlc, { sig: sig.map((v) => ({ ...v, time: fn(v.time) })) }, [c('sig')]), [])
         }
-        //K線中段有無效時間者: 其餘各根仍對位, 該根不因任何寫法而觸發
-        for (let bad of ['abc', '', undefined]) {
-            let bads = arrOhlc.map((v, i) => (i === 4 ? { ...v, time: bad } : v)) //t16, 不是任何一單之進出場棒
-            assert.deepEqual((await run(bads, { sig: reTime(sig, ['time'], (t) => wr(t, 480)) }, [c('sig')])).map((v) => v[0]), [z(t00), z(t08)])
+    })
+
+    it('K線任一根之時間無效者: runStrategy與快速評估皆拒收並指明該根, 不論該根是否會觸發; 中段者兩者之判定相同', async function() {
+        //規格: 規則帳本R-BAR-01
+        let arrOhlc = buildArrOhlc()
+        let serieses = { sig: buildArrSig() }
+        let bads = ['abc', '', ' ', undefined, null, 1577836800000, '2020-01-01T24:00:01', '2020-13-01T00:00:00', new Date(0)]
+        let n = arrOhlc.length
+        for (let i = 0; i < n; i++) {
+            for (let bad of bads) {
+                let arr = arrOhlc.map((v, j) => (j === i ? { ...v, time: bad } : v))
+                let tag = `${i} ${String(bad)}`
+                assert.throws(() => buildStrategyFastSession({ arrOhlc: arr, mode: 'long', serieses }), { message: `invalid opt.arrOhlc[${i}].time: must be a time string` }, tag)
+                if (i > 0 && i < n - 1) {
+                    await assert.rejects(runStrategy(ott, buildStrategy('long', '>', 0.5), async (key) => (key === 'btc' ? arr : serieses.sig)), { message: `invalid series of strategy.keyOhlc[${i}].time: must be a time string` }, tag)
+                }
+            }
         }
+        //對照: 原K線兩者皆可用
+        buildStrategyFastSession({ arrOhlc, mode: 'long', serieses })
+        assert.equal((await runStrategy(ott, buildStrategy('long', '>', 0.5), async (key) => (key === 'btc' ? arrOhlc : serieses.sig))).orders.length, 2)
     })
 
     it('runStrategies: 各策略之K線寫法不同時, 合併後依時刻排序與累計', async function() {

@@ -8,6 +8,12 @@ let renderOrdersTable = (ele, orders, opt = {}) => {
     //esc, 使用端之文字(如sid)以純文字顯示: 轉義HTML特殊字元, 數值與一般文字之顯示不變
     let esc = (v) => _.escape(`${v}`)
 
+    //own, 取物件之自有鍵之值, 沒有或為undefined者為def: 欄名為外部值, 'constructor'等原型鏈上之名稱不可取到函數
+    let own = (o, key, def) => {
+        let v = _.isObject(o) && Object.prototype.hasOwnProperty.call(o, key) ? o[key] : undefined
+        return v === undefined ? def : v
+    }
+
     if (!w.isEle(ele)) {
         throw new Error(`invalid ele: must be an element`)
     }
@@ -75,7 +81,7 @@ let renderOrdersTable = (ele, orders, opt = {}) => {
 
     let hHead = _.map(cfg.columns, key => {
         //columnTranslations為HTML(可含<br>), 未對應者顯示欄名本身
-        let label = _.get(cfg.columnTranslations, key, esc(key))
+        let label = own(cfg.columnTranslations, key, esc(key))
         return `<th scope="col" class="px-4 py-3">${label}</th>`
     }).join('')
 
@@ -93,9 +99,9 @@ let renderOrdersTable = (ele, orders, opt = {}) => {
 
         _.forEach(cfg.columns, key => {
 
-            let value = _.get(order, key, '')
+            let value = own(order, key, '')
             let cellClass = cfg.cellClassDef
-            let format = cfg.formatters[key]
+            let format = own(cfg.formatters, key)
 
             if (_.isFunction(format)) {
                 value = format(value, order, rowIndex) //回傳值為HTML

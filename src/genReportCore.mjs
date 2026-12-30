@@ -81,6 +81,7 @@ let genReportHtml = (r, names = { orders: 'r.orders', summary: 'r.summary' }) =>
  *
  * 讀取與本模組同資料夾之模板資產(tmp.html與render*.js)，單趟置換{name}、{orders}、{summary}後寫出html
  * 報告內含權益曲線(各點依進場時刻排列，同一時刻只取最後一筆)、訂單表格、時間軸與摘要
+ * 時間軸以瀏覽器之時區顯示：不帶時差之時間(含日字串)為本地時間，帶時差者換算為本地時間；未平倉者以開啟報告之時刻為訖
  * r.name以純文字顯示(HTML特殊字元轉為實體)；r.orders與r.summary內嵌為JSON，其中之'<'寫為跳脫碼，瀏覽器解析後之值不變
  * fpOut為寫入目標，非有效檔案路徑(wsemi chkPath)時throw；即為上述模板資產之一時亦throw而不寫檔，訊息為`invalid fpOut: must be a file other than the template files of w-trade-backtest`；上層資料夾不存在時自動建立；寫出失敗時throw，訊息為`invalid fpOut: must allow writing files`(不含路徑，系統錯誤碼設於錯誤之code)
  * fpOut為相對路徑者於呼叫時即依當時之工作目錄解析

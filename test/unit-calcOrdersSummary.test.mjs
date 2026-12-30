@@ -91,6 +91,65 @@ describe('calcOrdersSummary', function() {
         }
     })
 
+    it('沒有已平倉單(皆未平倉, 或沒有任何訂單): 最終權益為初始資金, 累計盈虧與年化、等效年化為0; 其他欄不因此改變', async function() {
+        //規格: 規則帳本R-SUM-02
+        let unsettled = () => buildOrders().map((o) => ({ ...o, priceTakeProfit: o.mode === 'long' ? 1e6 : 0.001, priceStopLoss: o.mode === 'long' ? 0.001 : 1e6 }))
+        for (let uIni of [1000, 2500]) {
+            for (let n of [1, 4]) {
+                let orders = calcOrdersRatio(ott, await calcOrders(buildArrOhlc(), unsettled().slice(0, n), { uIni }))
+                assert.ok(orders.every((o) => o.modeResult === ''), '鑑別前提')
+                let sm = calcOrdersSummary(uIni, orders, '2020-01-01T00:00:00', '2021-01-01T00:00:00')
+                assert.deepStrictEqual([sm.numTrade, sm.numTradeFin, sm.numTradeUnsettled], [n, 0, n])
+                assert.deepStrictEqual([sm.uEquityFinal, sm.uCumuProfitOrLossFinal, sm.rCumuProfitOrLossFinal], [uIni, 0, '0.00%'])
+                assert.deepStrictEqual([sm.rCumuProfitOrLossFinalNormYear, sm.rEquivalentCumuProfitOrLossFinal, sm.rEquivalentCumuProfitOrLossFinalNormYear], ['0.00%', '0.00%', '0.00%'])
+                assert.deepStrictEqual([sm.rWin, sm.rSharpe, sm.uDrawdownMax, sm.rDrawdownMax, sm.uTradeAllMax], ['%', 0, 0, '', n === 1 ? 100 : 400])
+            }
+        }
+        //零筆訂單
+        for (let uIni of [1000, 2500]) {
+            let s0 = calcOrdersSummary(uIni, [], '2020-01-01T00:00:00', '2021-01-01T00:00:00')
+            assert.deepStrictEqual([s0.numTrade, s0.numTradeFin, s0.numTradeUnsettled], [0, 0, 0])
+            assert.deepStrictEqual([s0.uEquityFinal, s0.uCumuProfitOrLossFinal, s0.rCumuProfitOrLossFinal], [uIni, 0, '0.00%'])
+            assert.deepStrictEqual([s0.rCumuProfitOrLossFinalNormYear, s0.rEquivalentCumuProfitOrLossFinal, s0.rEquivalentCumuProfitOrLossFinalNormYear], ['0.00%', '0.00%', '0.00%'])
+            assert.deepStrictEqual([s0.rWin, s0.rSharpe, s0.uDrawdownMax, s0.rDrawdownMax, s0.uTradeAllMax, s0.rTradeAllMax], ['%', 0, 0, '', 0, ''])
+        }
+        //有一筆已平倉者照該筆之值
+        let orders = calcOrdersRatio(ott, await calcOrders(buildArrOhlc(), [buildOrders()[0], unsettled()[1]], { uIni: 1000 }))
+        let s1 = calcOrdersSummary(1000, orders, t00, t20)
+        assert.ok(s1.numTradeFin === 1 && approx(s1.uEquityFinal, 1004.9) && s1.rCumuProfitOrLossFinal === '0.49%')
+    })
+
+    it('夏普值: 各單之日盈虧比例皆相同者沒有波動, 為0而不因平均值之捨入誤差成為上下限; 有極小差異者照常計算', function() {
+        //規格: 規則帳本R-SUM-03
+        let mk = (rs, d = 1) => rs.map((r, i) => {
+            let day = `${i + 1}`.padStart(2, '0')
+            return { mode: 'long', timeStart: `2020-01-${day}T00:00:00`, timeEnd: `2020-01-${day}T20:00:00`, uTrade: 100, modeResult: r < 0 ? 'loss' : 'profit', uProfitOrLoss: 100 * r, rProfitOrLoss: r, uEquity: 1000, uCumuProfitOrLoss: 0, rCumuProfitOrLoss: '0.00%', dayHold: d, rProfitOrLossDay: r }
+        })
+        let sharpe = (rs, d) => calcOrdersSummary(1000, mk(rs, d), '2020-01-01T00:00:00', '2020-02-01T00:00:00').rSharpe
+        let nRaw = 0
+        for (let r of [0.049, -0.031, 0.1, 1 / 3, 1e-5, -0.7, 2.3]) {
+            for (let n of [2, 3, 7, 10, 28]) {
+                for (let d of [1, 3, 0.25]) {
+                    assert.strictEqual(sharpe(new Array(n).fill(r), d), 0, `${r} ${n} ${d}`)
+                    //鑑別前提: 平均值以加權和計算時確有捨入誤差者
+                    let avg = new Array(n).fill(r * d).reduce((a, b) => a + b, 0) / new Array(n).fill(d).reduce((a, b) => a + b, 0)
+                    nRaw += avg === r ? 0 : 1
+                }
+            }
+        }
+        assert.ok(nRaw > 20, `${nRaw}`)
+        assert.strictEqual(sharpe([0, 0, 0]), 0)
+        //對照: 日盈虧比例有差異者(含差異極小而夏普值達上下限者)不變
+        assert.ok(approx(sharpe([0.049, -0.031, 0.049]), 7.6758, 0.01))
+        assert.deepStrictEqual([sharpe([0.05, 0.05, 0.05 + 1e-9]), sharpe([-0.05, -0.05, -0.05 - 1e-9])], [10, -10])
+        //界線: 三筆日數各1而為a與a±s者, 標準差恰為s; 恰等於容許值者為0, 稍大者照常計算(a取2的次方使各步皆無捨入)
+        let a = 2 ** -50
+        let s = 1e-12 * (1 + a)
+        assert.deepStrictEqual([a + s - a, a - s - a], [s, -s])
+        assert.strictEqual(sharpe([a, a + s, a - s]), 0)
+        assert.ok(approx(sharpe([a, a + 2 * s, a - 2 * s]), a / (2 * s) * Math.sqrt(252), 1e-6))
+    })
+
     it('舊簽章(第一參數為ott函數)與其他非正數之第一參數皆throw, 不錯位計算', async function() {
         //規格: 1.1.70以前之簽章為(ott, uIni, …), 其後移除ott參數而為(uIni, ordersAll, timeOhlcStart, timeOhlcEnd, opt); 第一參數非正數(含舊呼叫之ott函數)即throw, 訊息固定(V19)且不含輸入值(V20)
         let orders = await calcOrders(buildArrOhlc(), buildOrders(), { uIni: 1000 })

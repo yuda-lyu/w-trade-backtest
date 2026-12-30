@@ -4,15 +4,16 @@ import { pathToFileURL } from 'url'
 import { mulberry32, buildTimes } from '../unit-setup.mjs'
 
 
-//隨機對拍工具(規則帳本R-FAST-02): 基準版src與待測src之buildStrategyFastSession, 以同一組輸入各建一個session並依序評估,
+//隨機對拍工具(規則帳本R-FAST-02、R-FAST-03): 基準版src與待測src之buildStrategyFastSession, 以同一組輸入各建一個session並依序評估,
 //  比回傳之序列化(區分-0、NaN、undefined與鍵之順序)或throw之型別與訊息, 另比有狀態之th.valueOf之呼叫次數(th為物件者於入口拒收, 兩邊皆應為0次)、
 //  settings.unit之存取子與Proxy之存取序列(只比各欄皆為數值之unit; 非數值之unit屬帳本之已知差異, 只比結果)
-//  用法: node test/tools/fuzzFastSession.mjs <基準版src資料夾> [<待測src資料夾, 預設./src>] [--sessions=5000] [--seed=1] [--cap=<位元組>] [--valid] [--selftest]
+//  用法: node test/tools/fuzzFastSession.mjs <基準版src資料夾> [<待測src資料夾, 預設./src>] [--sessions=5000] [--seed=1] [--cap=<位元組>] [--ftcap=<位元組>] [--valid] [--selftest]
 //  --valid: conds、tp、sl只產生有效者(conds為非空陣列, sym為'>'、'<'或未給, th為有限數字、數字字串或未給, key為serieses之鍵, opr為'and'、'or'或未給), 序列之param只產生有限數字, unit不產生帶Symbol.toStringTag者; 基準版為1.1.88(含)以前者須給此選項:
 //    其後對無效之sym、th、key、opr改為以固定訊息拒收(規則帳本R-COND-01、R-COND-02), 對缺值之param改為該條件不成立(R-MISS-01), 對無效輸入之結果與訊息必不同;
 //    又其後判定一般物件只看原型而不讀Symbol.toStringTag(規則帳本R-BU-01), 故存取序列只比各欄之讀取, 不比判型之讀取
 //  --cap: 複製待測src至test/_tmp下並將MASK_CACHE_MAX_BYTES改為指定值再比對(使遮罩上限之退回路徑大量執行), 結束時刪除複本;
 //    每個遮罩累計「資料位元組 + 300位元組固定開銷」, 故值小於約300時不快取任何遮罩, 要走到「部分快取」須給數百至數萬
+//  --ftcap: 同上, 將FT_CACHE_MAX_BYTES(先觸結果快取之上限)改為指定值(使淘汰與重建大量執行), 可與--cap併用; 每份累計「K線根數×5 + 600位元組固定開銷」, 給1則只留最近一份
 //  --selftest: 於待測版之結果植入各種差異, 每一種皆須被判為不同(工具之鑑別力自驗)
 //  基準版src之取得同cmpOutputs.mjs; 不屬npm test; 離開碼0代表0處不同(--selftest時代表各植入皆被判出)且各類輸入達下限
 
@@ -26,28 +27,34 @@ let dirBase = path.resolve(pos[0] || '')
 let dirNew = path.resolve(pos[1] || './src')
 let nSessions = Number(optOf('sessions', '5000'))
 let seed0 = Number(optOf('seed', '1'))
-let cap = optOf('cap', null)
+let caps = [
+    ['cap', 'MASK_CACHE_MAX_BYTES', '32 * 1024 * 1024', optOf('cap', null)],
+    ['ftcap', 'FT_CACHE_MAX_BYTES', '64 * 1024 * 1024', optOf('ftcap', null)],
+].filter((v) => v[3] !== null)
 let selftest = args.includes('--selftest')
 let onlyValid = args.includes('--valid')
 if (!pos[0] || !fs.existsSync(path.join(dirBase, 'buildStrategyFastSession.mjs'))) {
-    console.log('用法: node test/tools/fuzzFastSession.mjs <基準版src資料夾> [<待測src資料夾>] [--sessions=N] [--seed=S] [--cap=bytes] [--valid] [--selftest]')
+    console.log('用法: node test/tools/fuzzFastSession.mjs <基準版src資料夾> [<待測src資料夾>] [--sessions=N] [--seed=S] [--cap=bytes] [--ftcap=bytes] [--valid] [--selftest]')
     process.exit(2)
 }
 
-//--cap: 待測src之複本(常數改值)
+//--cap, --ftcap: 待測src之複本(常數改值)
 let fdMirror = null
-if (cap !== null) {
+if (caps.length > 0) {
     fdMirror = path.resolve('./test/_tmp/fuzzFastSession')
     fs.rmSync(fdMirror, { recursive: true, force: true })
     fs.cpSync(dirNew, path.join(fdMirror, 'src'), { recursive: true })
     let fp = path.join(fdMirror, 'src', 'buildStrategyFastSession.mjs')
     let s = fs.readFileSync(fp, 'utf8')
-    let anchor = 'let MASK_CACHE_MAX_BYTES = 32 * 1024 * 1024'
-    if (s.split(anchor).length !== 2) {
-        console.log('--cap: 錨點不存在或不唯一')
-        process.exit(2)
+    for (let [name, k, def, v] of caps) {
+        let anchor = `let ${k} = ${def}`
+        if (s.split(anchor).length !== 2) {
+            console.log(`--${name}: 錨點不存在或不唯一`)
+            process.exit(2)
+        }
+        s = s.replace(anchor, `let ${k} = ${Number(v)}`)
     }
-    fs.writeFileSync(fp, s.replace(anchor, `let MASK_CACHE_MAX_BYTES = ${Number(cap)}`), 'utf8')
+    fs.writeFileSync(fp, s, 'utf8')
     dirNew = path.join(fdMirror, 'src')
 }
 
@@ -721,7 +728,7 @@ try {
     else {
         let t0 = Date.now()
         let r = run(nSessions, null)
-        console.log(`對拍: ${nSessions}個session, ${r.nEval}次評估, 不同${r.nDiff}次(結果${r.by.result}、轉型次數${r.by.calls}、unit存取序列${r.by.log}), 耗時${((Date.now() - t0) / 1000).toFixed(1)}s, seed=${seed0}${cap !== null ? `, cap=${cap}` : ''}`)
+        console.log(`對拍: ${nSessions}個session, ${r.nEval}次評估, 不同${r.nDiff}次(結果${r.by.result}、轉型次數${r.by.calls}、unit存取序列${r.by.log}), 耗時${((Date.now() - t0) / 1000).toFixed(1)}s, seed=${seed0}${caps.map((v) => `, ${v[0]}=${v[3]}`).join('')}`)
         let keys = Object.keys(stats).filter((k) => !k.startsWith('n:')).sort()
         console.log('輸入與結果之分布:', keys.map((k) => `${k}=${stats[k]}`).join(' '))
         console.log('根數分布:', Object.keys(stats).filter((k) => k.startsWith('n:')).map((k) => `${k.slice(2)}:${stats[k]}`).join(' '))

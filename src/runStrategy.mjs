@@ -8,7 +8,7 @@ import arrSort from 'wsemi/src/arrSort.mjs'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
 import haskey from 'wsemi/src/haskey.mjs'
 import isbol from 'wsemi/src/isbol.mjs'
-import isearr from 'wsemi/src/isearr.mjs'
+import isarr1 from 'wsemi/src/isarr1.mjs'
 import iseobj from 'wsemi/src/iseobj.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
@@ -46,7 +46,7 @@ let readStrategy = (strategy, name) => {
     if (!msg && !isestr(keyOhlc)) {
         msg = `invalid ${name}.keyOhlc: must be a non-empty string`
     }
-    if (!msg && !isearr(conds)) {
+    if (!msg && !isarr1(conds)) { //不以isearr判斷(單一空元素如[{}]亦回false), 各元素另由parseKeyCond逐一檢測
         msg = `invalid ${name}.conds: must be a non-empty array`
     }
     return { msg, mode, keyOhlc, conds }
@@ -62,7 +62,7 @@ let readStrategy = (strategy, name) => {
  * conds各元素之key須為有效字串，否則reject，訊息為`invalid strategy.conds[索引].key: must be a non-empty string`
  * 僅於全部conds序列皆有之共同時間點判斷觸發；序列與K線之時間以時刻對應(時差寫法可不同；一帶一不帶時差者無從得知時刻，不對應)，訂單之timeStart為K線之寫法；同一序列有重複時間點(含同一時刻之不同寫法)者取最後一筆，且只算該序列有此時間點；時間點存在而param為缺值(null、undefined、空字串與其他不能轉為有限數者；數字字串不是缺值)時該條件不成立(大於與小於皆同)，其餘條件照常判斷
  * 觸發棒之Close為缺值者無成交價，不進場；High或Low為缺值者，用到該值之止盈或止損視為未觸發，另一側照常(見calcOrders)；Open不使用
- * K線之time重複或倒序(訊息為`invalid series of strategy.keyOhlc: must be in strictly increasing order of time`)、帶與不帶時差混用(訊息為`invalid series of strategy.keyOhlc: times must be all with or all without a time offset`)時reject且先於任何進場；觸發棒之Close為0或負數而結算訂單時reject(見calcOrders之priceStart)
+ * K線之time重複或倒序(訊息為`invalid series of strategy.keyOhlc: must be in strictly increasing order of time`)、帶與不帶時差混用(訊息為`invalid series of strategy.keyOhlc: times must be all with or all without a time offset`)、首末兩根以外任一根之time非有效時間字串(訊息為`invalid series of strategy.keyOhlc[索引].time: must be a time string`)時reject且先於任何進場；觸發棒之Close為0或負數而結算訂單或給settings.unit時reject，訊息為`invalid orders[索引].priceStart: must be a positive number`(索引為該單於訂單陣列之位置)
  * 計算摘要時，K線首末兩根之time須為有效時間字串，否則reject(見calcSummary)
  * settings給unit({rule,buffer,units}，見calcBaseUnitQuantity)時，各單之uTrade改為依基礎單位之名義(units×q0(進場價)×進場價，不使用settings.uTrade)、uFee為rFee×該單uTrade，其餘算式不變；未給(undefined或null)unit時行為與輸出不變
  * settings給intervalSec(每根K線之秒數)與timeBasis(時間口徑)時交給calcOrdersRatio與calcOrdersSummary：timeBasis為'span'(須同時給intervalSec)時dayHold為進場棒收盤至出場棒收盤之時長(日，無條件進位，至少1日)、btDays計至末根收盤，rProfitOrLossDay、rSharpe、btYears、年化與等效年化隨之改變；未給或'open'時行為與輸出不變，只給intervalSec亦不變；摘要不回寫此二選項；不檢查intervalSec與K線之實際間距(不符時'span'之btDays失真)
@@ -185,8 +185,8 @@ let runStrategy = async(ott, strategy, funGetSeries, opt = {}) => {
     let arrOhlc = await funGetSeries(keyOhlc)
     // console.log('arrOhlc', arrOhlc, last(arrOhlc))
 
-    //check, K線須依時間嚴格遞增(先於取各條件序列與任何進場)
-    chkOhlcTime(arrOhlc, 'series of strategy.keyOhlc')
+    //check, K線須依時間嚴格遞增且中段各根之time須有效(先於取各條件序列與任何進場); 首末兩根為回測起訖, 由計算摘要時之起訖檢查拒絕
+    chkOhlcTime(arrOhlc, 'series of strategy.keyOhlc', 'mid')
 
     //alignTime, 將因子序列之時間對位至K線(同一時刻而時差寫法不同者改為K線之寫法), 其後皆以K線之時間為鍵
     let alignTime = buildAlignBarTime(map(arrOhlc, 'time'))
@@ -334,6 +334,12 @@ let runStrategy = async(ott, strategy, funGetSeries, opt = {}) => {
         //uTrade, 下單金額(USDT), 給settings.unit時為該單依基礎單位之名義
         let uTrade = ps.uTrade
         if ((bLong || bShort) && bu !== null) {
+
+            //check, 進場價非正數者無從計算名義, 與calcOrders之拒收同一訊息與索引(未給unit者由其拒收); 先於計算名義(其對此種價格另有訊息)
+            if (toNum(v.Close) <= 0) {
+                throw new Error(`invalid orders[${orders.length}].priceStart: must be a positive number`)
+            }
+
             uTrade = bu.getNotional(v.Close)
         }
 
