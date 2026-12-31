@@ -2,19 +2,15 @@
 
 本檔記當前已開發功能之最新狀態:各功能做到哪裡、對應之規則帳本條目與測試檔、已知缺口與待辦、最近一次驗證或發布之版本.規則帳本(`sgud/rule/rulebook.md`)為藍圖,本檔為現況,兩者比對即知尚未做到者.只記現況,不寫過程(過程寫入 `sgud/exp/experience.md`).
 
-## 最近一次驗證(bt1894,2026-12-30;晚於 1.1.92)
+## 最近一次驗證(ov2062,2027-01-01;晚於 1.1.94)
 
-- 範圍:兩件外審之發現與先前待辦之併入項(R-FAST-03、R-DATA-01、R-KL-04 ~ 07、R-ORD、R-DATE-06、R-SUM-02、03、R-OUT-09,與 R-BAR-01、R-COND-01、R-MISS-02、R-BU-01、02、R-OUT-01、05 之增補).
-- 全套 32 檔 429 案通過、0 失敗、0 略過;新增與改寫之斷言對改前之 `src` 有 42 案轉紅,逐點改回 47 項皆轉紅;改動行之機械變異抽樣 200 項,191 項轉紅,其餘 9 項等價;改前之測試 381 案對現行 `src` 有 10 案不符,皆為刻意改變之行為.
-- 有效輸入對改前逐位相同(R-SUM-02 之摘要欄除外):`cmpOutputs` 150 案 21,000 項,訂單結算 20,000 組,先觸結果 126,920 組,`fuzzFastSession` 三組共 75,624 次評估(含縮小快取上限使淘汰頻繁者),公開範例(JSDoc、README、`g.mjs`)之輸出與所寫出之檔案.
-- 耗時:`evaluate` 為改前之 0.97 ~ 1.03 倍;2 萬根 K 線皆未觸及時之先觸計算 438 → 13.5 ms;2 萬根 5 千單很快出場時之結算 5,474 → 22 ms.
-- 發布前複驗(2026-12-30):另寫之獨立推算程式以隨機資料 400 輪對照先觸結果、快速評估與完整流程、未平倉者之權益、結算與以另一份 K 線重算、合併起訖,皆相符;以同一程式跑改前之 `src`,只於三類刻意改變之行為不符.複驗中另修三處:沒有任何訂單者之權益與年化欄(R-SUM-02),`strategies` 與 `opt.arrOhlc` 只有一個空元素者之訊息(R-COND-01);改回舊寫法 6 項皆轉紅.
-- 報告頁以真瀏覽器(無頭)於台北、紐約兩時區開啟:部分平倉、沒有訂單、皆未平倉、日字串時間共 8 頁,皆無錯誤;日字串之訂單落在當日刻度.
-- 下游以本版試跑全套:w-trade-solve 460 案、w-trade-adaptivess 2171 案通過;w-trade-strategy 有 1 案比對舊訊息 `invalid price` 而轉紅,須改為 README〈Breaking changes〉所載之新訊息,其餘通過.
-- 其後改用 w-data-tdprovide 1.0.96 之 `opt.skipMissing`(晚於 1.1.93,行為不變):全套 429 案通過.
-- 未做:以真的檔案連結驗證(本機不能建立,以硬連結加替身;指向資料夾之連結已實測).
+- 範圍:新增各函數之輸出版本與其守門(R-VER-01),對拍工具改每次自建工作夾並補入 `outputVersions` 所列之函數(R-OPT-01);`src` 之計算未改.
+- 全套 34 檔 459 案通過、0 失敗、0 略過(新增 30 案);改動行之機械變異 56 項全被殺;守門測試檔連同對拍工具之案約 9 秒.
+- 對改前之 `src`:`cmpOutputs` 150 案加固定格 260 格,共 21,260 項 0 處不同.
+- 鑑別力:改一個數字、`-0` 變 `0`、鍵序各植入一次,守門測試皆轉紅;對拍工具改回固定工作夾者,「不刪他人之夾」一案轉紅.
+- 輸出紀錄於紐約、UTC、倫敦、台北四個主機時區各算一次,皆相同(Node 26).
 
-- 較早之驗證紀錄已移至 `sgud/state/state_rounds_20261226.md`(只搬移、未改寫;需要某輪之細節時以關鍵字 Grep 該檔).
+較早之驗證紀錄在 `sgud/state/state_rounds_20261230.md`(bt1894)與 `sgud/state/state_rounds_20261226.md`(只搬移、未改寫;需要某輪之細節時以代號或日期 Grep).
 
 ## 快速評估之評估期加速(R-FAST-02、03)
 
@@ -122,12 +118,19 @@
 
 | 功能 | 規則 | 現況 | 測試 | 已知缺口與待辦 |
 |---|---|---|---|---|
-| `calcBaseUnitQuantity(price, rule, opt)`(聚合入口匯出,鍵數 16) | R-BU-01 | 已做:十進位定點(BigInt);price、rule 三欄、buffer、units 收數字或數字字串並通過即轉型;`buffer`、`units` 給了而無效即 throw;訊息依跨套件規格 V19、V20;`rule`、`opt` 須為一般物件(O1);數量或名義轉回 Number 為 `Infinity` 時 throw | `unit-calcBaseUnitQuantity.test.mjs` 13 案 | 無 |
+| `calcBaseUnitQuantity(price, rule, opt)`(聚合入口匯出;入口之函數共 16 個,另有 `outputVersions`) | R-BU-01 | 已做:十進位定點(BigInt);price、rule 三欄、buffer、units 收數字或數字字串並通過即轉型;`buffer`、`units` 給了而無效即 throw;訊息依跨套件規格 V19、V20;`rule`、`opt` 須為一般物件(O1);數量或名義轉回 Number 為 `Infinity` 時 throw | `unit-calcBaseUnitQuantity.test.mjs` 13 案 | 無 |
 | `settings.unit`(`runStrategy`、快速評估)、`opt.unit`(`ordersFromBars`) | R-BU-02 | 已做:共用 `src/buildBaseUnitNotional.mjs`(不入聚合入口);給了而無效於任何進場之前 throw;未給或 `null` 逐位不變 | `unit-buildBaseUnitNotional.test.mjs` 20 案(含 R-BU-06 三案) | 無 |
 | `buildBaseUnitNotional` 回傳轉型後之 `unit` | R-BU-06 | 已做:`{ rule:{stepSize,minQty,minNotional}, buffer, units }`(Number,預設已填),新物件;JSDoc 寫明可計算性檢測為以價格 1 試算 | 同上 | 下游(求解、策略設定、下單端等取用 `src/buildBaseUnitNotional.mjs` 者)改用另排,本輪不改他套件 |
 | 摘要之各單名義不同時之性質 | R-BU-03 | 已做(摘要程式未改,以測試固化) | 同上 | 無 |
 | 持倉超過本金套件不檢 | R-BU-04 | 已做 | 同上 | 呼叫端以 `summary.uTradeAllMax` 與自己之 `uIni` 比較(使用端各處之處置不同) |
 | `runStrategies` 之 `settings.unit` 預檢 | R-BU-05 | 已做:無效 `unit` 先於任何策略之執行即 reject,不被個別策略失敗之略過吞掉 | 同上 | 無(其餘執行失敗者列於 `skipped`,見 R-COND-04) |
+
+## 各函數之輸出版本與對拍工具(R-VER-01、R-OPT-01)
+
+| 功能 | 規則 | 現況 | 測試 | 已知缺口與待辦 |
+|---|---|---|---|---|
+| `outputVersions`(`src/outputVersions.mjs`,列入聚合入口):18 個函數各一個正整數,現皆為 1 | R-VER-01 | 已做(晚於 1.1.94);輸出紀錄 `test/data/outputSnap.json` 含 18 函數 260 格 | `unit-outputVersions.test.mjs` 27 案;`test/tools/genOutputSnap.mjs`、`test/tools/outputCells.mjs` | 固定格涵蓋不到之改變不會轉紅,須由改動者自行加 1 並補格;`genReport`、`genReportCore` 不列(刻意) |
+| 對拍工具每次自建工作夾,可同時執行多份;以固定格比對 `outputVersions` 所列之全部函數 | R-OPT-01 | 已做(晚於 1.1.94) | `unit-cmpOutputs.test.mjs` 3 案 | 基準版沒有之函數不比,只列名 |
 
 ## 本案未涵蓋(使用端已定或另案)
 

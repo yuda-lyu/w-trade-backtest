@@ -336,6 +336,27 @@ console.log(ottNy('2026-07-15T12:00:00').valueOf())
 // => 1784131200000
 ```
 
+#### 各函數之輸出版本outputVersions:
+`outputVersions`為凍結之物件, 以函數名為鍵, 值為正整數. 同一輸入與選項之計算結果改變時該函數之值加1: 數值不同(`-0`與`0`視為不同)、多欄或少欄、鍵序不同, 以及由得出結果改為拒絕. 值只增不減. 只改訊息、效能或文件, 新增選項而未給者結果不變, 以及原本拒絕之輸入改為得出結果者, 值不變. 儲存計算結果時一併記下所用函數之值, 讀取時不同者重新計算; 沒有紀錄者來源不明, 亦須重新計算.
+```alias
+import wtb from 'w-trade-backtest'
+
+let names = ['runStrategies', 'ott'] //所存結果用到之函數
+let pickVersions = () => Object.fromEntries(names.map((k) => [k, wtb.outputVersions[k]]))
+
+//儲存
+let saved = { versions: pickVersions(), orders: [], summary: {} }
+
+//讀取
+let now = pickVersions()
+let isUsable = names.every((k) => saved.versions && saved.versions[k] === now[k])
+console.log(isUsable)
+// => true
+```
+- 鍵為聚合入口之各函數, 加上須個別匯入之`parseCond`、`ott`、`barTime`、`buildBaseUnitNotional`(前三者之值涵蓋`src`內該檔之全部匯出, 如`buildOtt`). genReport與genReportCore產出供人閱讀之報告頁且內含產製時刻, 不列.
+- 只須列直接呼叫之函數: 其內部用到之函數改變而使其結果改變時, 其值亦加1. 由呼叫端傳入者(`ott`)與產生其輸入者(如載入快取之loadKLinesTpSl, 其快取由buildKLinesTpSl寫出)須另列.
+- 輸入之K線與因子、選項與使用端自己之函數不在其內, 須自行記錄.
+
 ## Breaking changes
 - 晚於1.1.88: 交易方向只收`'long'`、`'short'`. genKLinesTpSl之`opt.mode`(含空字串)、buildKLinesTpSl之`opt.modes`各元素與ordersFromBars之`mode`(含未給)為其他值時改為throw或reject(先前如`'Long'`者一律當作做空計算, 空字串當作`'long'`). runStrategy、runStrategies與buildStrategyFastSession之訊息改為固定文字; runStrategies之策略給了無效之mode時改為reject(先前該策略被靜默略過).
 - 晚於1.1.88: 觸發條件之`sym`只收`'>'`、`'<'`(未給為`'>'`), `th`須為有效數字(未給或null為0), 其餘改為throw或reject(先前`'>='`、`'gt'`、null等一律比小於; 門檻`'abc'`、`NaN`永不觸發, 布林與空字串被當作1或0). `th`之數字字串結果不變. 條件之`key`於快速評估只認serieses之自有鍵, 訊息改為`invalid conds[索引].key: must be a key of opt.serieses`.

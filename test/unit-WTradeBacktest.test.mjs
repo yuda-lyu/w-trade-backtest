@@ -9,7 +9,7 @@ import WTradeBacktest from '../src/WTradeBacktest.mjs'
 
 describe('WTradeBacktest', function() {
 
-    it('匯出各函數且皆為function', function() {
+    it('匯出各函數且皆為function, 末為各函數之輸出版本outputVersions(物件)', function() {
         let keys = [
             'runStrategy',
             'runStrategies',
@@ -28,7 +28,8 @@ describe('WTradeBacktest', function() {
             'buildStrategyFastSession',
             'calcBaseUnitQuantity',
         ]
-        assert.deepStrictEqual(Object.keys(WTradeBacktest), keys)
+        assert.deepStrictEqual(Object.keys(WTradeBacktest), [...keys, 'outputVersions'])
+        assert.strictEqual(typeof WTradeBacktest.outputVersions, 'object')
         for (let k of keys) {
             assert.strictEqual(typeof WTradeBacktest[k], 'function', `WTradeBacktest.${k}`)
         }

@@ -1,0 +1,370 @@
+{
+ "runStrategy": {
+  "version": 1,
+  "node": "v26.15.1",
+  "cases": {
+   "base|long|and": "9fb40452213dfad0",
+   "base|long|or": "32586cd17d755243",
+   "base|short|and": "37c34e509c1a7e44",
+   "base|short|or": "3f2ba2e5f6a29027",
+   "base|unit,span": "8b0d72efec95d9e5",
+   "high|long|and": "b4c9ee2fd837aec9",
+   "high|long|or": "6e57f3e9fd68a537",
+   "high|short|and": "63837ab0237cf1bd",
+   "high|short|or": "d56de0a6b3d58a6e",
+   "high|unit,span": "332f86290f75f102",
+   "day|long|and": "8e469a8c873a68e7",
+   "day|long|or": "5236a3f4588802ad",
+   "day|short|and": "16f001fd65329e2a",
+   "day|short|or": "79a914e683d0d982",
+   "day|unit,span": "5207ccc4b0f4b6e0",
+   "flat|long|and": "404c2429a70127fb",
+   "flat|long|or": "cdc8c29a19d98098",
+   "flat|short|and": "10107613b4b19842",
+   "flat|short|or": "14053bc5c107238c",
+   "flat|unit,span": "1a927e3a2fbd2342",
+   "hole|long|and": "1cb83b5affe9bfae",
+   "hole|long|or": "7e22c3266e607d7d",
+   "hole|short|and": "bdc3c6eed1fc3c90",
+   "hole|short|or": "cf01d0303dc121ab",
+   "hole|unit,span": "e9e6b220922bd718",
+   "zone|long|and": "3ac4e9301c8a4372",
+   "zone|long|or": "484e3b81a57ed355",
+   "zone|short|and": "c66fbde5b145189e",
+   "zone|short|or": "2bb83419d29c8dd5",
+   "zone|unit,span": "a772cdd1599d736f",
+   "settings未給": "6667ab03db2decb1",
+   "數字字串": "9fb40452213dfad0",
+   "沒有觸發": "201f635b965dec26",
+   "withSummary=false": "cf53ac9ba67e3c3e",
+   "withCalcOrderProfitOrLoss=false": "552d173c191ed303",
+   "mode=null": "rejected",
+   "th=NaN": "rejected",
+   "K線時間重複": "rejected"
+  }
+ },
+ "runStrategies": {
+  "version": 1,
+  "node": "v26.15.1",
+  "cases": {
+   "base": "7aa76e632d77dbdc",
+   "high": "e4af437a4733ee8f",
+   "day": "5d3061cabbf7281f",
+   "flat": "8881a5c49a87619f",
+   "hole": "d04c5addf6dd38d8",
+   "zone": "7b7c85e2acd02641",
+   "span": "9497efb939109345",
+   "含略過之策略": "612f2da3c057e774",
+   "withSummary=false": "179991766111ed02",
+   "uTrade=0": "rejected"
+  }
+ },
+ "runStrategiesAndBacktest": {
+  "version": 1,
+  "node": "v26.15.1",
+  "cases": {
+   "base": "8dcb4e0a39f19e3a",
+   "high": "dc24e6dbf22afd63",
+   "day": "a7c4d883408c1864",
+   "flat": "5d2775d548664a09",
+   "hole": "df9fe5668cf8e6e9",
+   "含略過之策略": "0b9aecf4cfff4eaf",
+   "只寫摘要": "b04d29cf25c0e1ca",
+   "策略為空陣列": "rejected"
+  }
+ },
+ "calcOrders": {
+  "version": 1,
+  "node": "v26.15.1",
+  "cases": {
+   "base": "192f62bf5ba9f8e0",
+   "high": "5287bbdf64b2c341",
+   "day": "c2b8e341cc05bf6a",
+   "flat": "e2e7ee430c33d243",
+   "hole": "76adaf030fc8ba19",
+   "zone": "3841dd756c866076",
+   "uIni='500'": "3a62edfd5a2c0b3e",
+   "沒有訂單": "4f53cda18c2baa0c",
+   "mode=null": "rejected"
+  }
+ },
+ "calcOrdersRatio": {
+  "version": 1,
+  "node": "v26.15.1",
+  "cases": {
+   "base|default": "3e7c8c4c7d2d6410",
+   "base|span": "4654983ee240c5a7",
+   "high|default": "83e801a17aec6f6f",
+   "high|span": "6a449be1c2d46f96",
+   "day|default": "28916537ffc9f9f9",
+   "day|span": "eb4218566789e148",
+   "flat|default": "e2e7ee430c33d243",
+   "flat|span": "e2e7ee430c33d243",
+   "hole|default": "003cc4ead1143571",
+   "hole|span": "6542c000f53e83ae",
+   "zone|default": "096b65911b20ffcf",
+   "zone|span": "011f02e6aacea1fa",
+   "timeBasis='span'而無intervalSec": "rejected"
+  }
+ },
+ "calcOrdersSummary": {
+  "version": 1,
+  "node": "v26.15.1",
+  "cases": {
+   "base|default": "b412c3ecce96260b",
+   "base|span": "e2d5b83fba5d0271",
+   "high|default": "d232a63cf5c45662",
+   "high|span": "82c975be42389efb",
+   "day|default": "9aece7d25293d0dd",
+   "day|span": "e7a8781ab8e59266",
+   "flat|default": "945a0224cb6902b6",
+   "flat|span": "945a0224cb6902b6",
+   "hole|default": "ee9be32ab8543848",
+   "hole|span": "c955606e5dcd72d9",
+   "zone|default": "fb419d042b4d04c8",
+   "zone|span": "bf5fe9d57adfe5ec",
+   "沒有訂單": "51d22d6d1fd82ada",
+   "uIni=null": "rejected"
+  }
+ },
+ "calcOrdersSummarySimple": {
+  "version": 1,
+  "node": "v26.15.1",
+  "cases": {
+   "base|default": "b2a38e414190bf7c",
+   "base|span": "ed5d44e36c889ddc",
+   "high|default": "7e294d2569acb1ca",
+   "high|span": "d0f839903d8bcdbc",
+   "day|default": "a138c419148d17c6",
+   "day|span": "ed93ca65bb2048db",
+   "flat|default": "d645873d34ab635d",
+   "flat|span": "d645873d34ab635d",
+   "hole|default": "cba4db2e38a39885",
+   "hole|span": "5bfb2df012400ec0",
+   "zone|default": "7c55092fe155394c",
+   "zone|span": "509c7ff7dee377c5",
+   "沒有訂單": "67b8fc00ba852eb3",
+   "uIni=null": "rejected"
+  }
+ },
+ "calcSummary": {
+  "version": 1,
+  "node": "v26.15.1",
+  "cases": {
+   "base|default": "bad0dc08b7a368f8",
+   "base|span": "4f94a5256df06a45",
+   "high|default": "30c4ba90cabbcc04",
+   "high|span": "33315e810671bcd8",
+   "day|default": "b3b10fbcec882434",
+   "day|span": "a22491f94b9e379d",
+   "flat|default": "e16c8e677384b5ef",
+   "flat|span": "e16c8e677384b5ef",
+   "hole|default": "abf615ced1c20740",
+   "hole|span": "5044e5478bf75dcb",
+   "zone|default": "0d1adc4e8afd0727",
+   "zone|span": "4f66a7755b7b20d8",
+   "沒有訂單": "81b2235d99bb8143",
+   "uIni=null": "rejected"
+  }
+ },
+ "closeAndSummaryOrders": {
+  "version": 1,
+  "node": "v26.15.1",
+  "cases": {
+   "base": "5deb720cd536246e",
+   "high": "2e6feebc19a1a7a9",
+   "day": "7410410c8e46e7e1",
+   "flat": "116c39ac6e7a8d5c",
+   "hole": "e7228c6ee7fcb0d3",
+   "span,只寫訂單與摘要": "281a4fe2704ccfe6",
+   "起訖不為每根時長之倍數": "rejected"
+  }
+ },
+ "genKLinesTpSl": {
+  "version": 1,
+  "node": "v26.15.1",
+  "cases": {
+   "base|long": "04d7a3a23770d377",
+   "base|short": "6cc07cac7e70f7ec",
+   "high|long": "2951f83a2798ae73",
+   "high|short": "728a4e34b4c3eb98",
+   "day|long": "651117bbe65de23b",
+   "day|short": "183f0a4cfc9ab3ff",
+   "flat|long": "40bcb82300fc9ba3",
+   "flat|short": "40bcb82300fc9ba3",
+   "hole|long": "6c08455e86ed5866",
+   "hole|short": "e55d8224cf15368b",
+   "zone|long": "91fe7254e34144b5",
+   "zone|short": "e381a9bd23a51c5d",
+   "mode未給": "04d7a3a23770d377",
+   "tp=null": "ad3ce017764ab7a8",
+   "sl=null": "a6ab48128d65b97e",
+   "tp未給": "rejected",
+   "tp與sl皆為null": "rejected"
+  }
+ },
+ "buildKLinesTpSl": {
+  "version": 1,
+  "node": "v26.15.1",
+  "cases": {
+   "base": "f3869a5b3b41367e",
+   "high": "95b4ef4196f4253c",
+   "day": "8229f6c43df397a4",
+   "flat": "d43b25e7dceb5af2",
+   "hole": "2238a4fed39cfd6f",
+   "tps與modes未給": "f6d725575d7cee7c",
+   "起訖為部分區間": "089045f02ee06c79",
+   "ts=null": "rejected"
+  }
+ },
+ "loadKLinesTpSl": {
+  "version": 1,
+  "node": "v26.15.1",
+  "cases": {
+   "base|long": "4df864f3e4b5da20",
+   "base|short": "0a672444c5690c9d",
+   "base|meta,bars": "5fa61c4e67464bcb",
+   "high|long": "d541725ffed4831b",
+   "high|short": "42ad844412d983a9",
+   "high|meta,bars": "7ee78d18f6956c35",
+   "day|long": "5a9c1645e6f0ccff",
+   "day|short": "733bc03014775b5f",
+   "day|meta,bars": "46115bcfa9a54c0f",
+   "flat|long": "24784a4f84acbab6",
+   "flat|short": "ce81c33d2401ac59",
+   "flat|meta,bars": "145aebd6cfc2f427",
+   "hole|long": "c49a2496c4721021",
+   "hole|short": "d75e4aee52eb7807",
+   "hole|meta,bars": "e6ccf8c7239c31d8",
+   "zone|long": "5d565d32c2af99e2",
+   "zone|short": "a2c091d54a2401b5",
+   "zone|meta,bars": "28fe5300c84af31d",
+   "opt未給": "208056d2051c408b",
+   "unit": "860d217b748dccf2",
+   "maxExitTime,skipSort": "23b33bbe44cdf5b4",
+   "uIni=0": "rejected",
+   "沒有該組合": "rejected"
+  }
+ },
+ "buildStrategyFastSession": {
+  "version": 1,
+  "node": "v26.15.1",
+  "cases": {
+   "base|long|and|withOrders": "c62b342467fd67f1",
+   "base|long|or|withOrders": "82fb382041365701",
+   "base|short|and|withOrders": "7f1a8d860b05fe44",
+   "base|short|or|withOrders": "665c035abfd4a5b5",
+   "base|unit,span": "9d612bf6c3613922",
+   "high|long|and|withOrders": "23d850f5b4d4176d",
+   "high|long|or|withOrders": "e89f1d7c6e5ed420",
+   "high|short|and|withOrders": "f7a7827d2eb6517e",
+   "high|short|or|withOrders": "4514161185838146",
+   "high|unit,span": "330571e273556484",
+   "day|long|and|withOrders": "e7e2846b2b6aeddb",
+   "day|long|or|withOrders": "5244afb7544da2eb",
+   "day|short|and|withOrders": "b83e7b4403e146aa",
+   "day|short|or|withOrders": "6dcedbecb07b14b2",
+   "day|unit,span": "1d5f2dcdabea981e",
+   "flat|long|and|withOrders": "3ff177a3390fb66d",
+   "flat|long|or|withOrders": "d14e1267662cf47a",
+   "flat|short|and|withOrders": "3d1888b156e7b91f",
+   "flat|short|or|withOrders": "5f66159273d8ac3b",
+   "flat|unit,span": "7e858d682d2cda38",
+   "hole|long|and|withOrders": "0b19505303babba2",
+   "hole|long|or|withOrders": "ead62c7513afc050",
+   "hole|short|and|withOrders": "bfa71c2feee82bac",
+   "hole|short|or|withOrders": "cf4a6a62210e239d",
+   "hole|unit,span": "5aba9e5dd12177b0",
+   "zone|long|and|withOrders": "9a28ffa8ff019e54",
+   "zone|long|or|withOrders": "68c58a169ef974ea",
+   "zone|short|and|withOrders": "9ea00f5ab0a8b090",
+   "zone|short|or|withOrders": "f709b11d93f77e86",
+   "zone|unit,span": "7f9fcf664e29bda2",
+   "預設設定": "9e7933fdf0ca994d",
+   "數字字串": "7f1a8d860b05fe44",
+   "沒有觸發": "11194e665e8aa2ab",
+   "tp=null": "rejected",
+   "條件鍵不存在": "rejected"
+  }
+ },
+ "calcBaseUnitQuantity": {
+  "version": 1,
+  "node": "v26.15.1",
+  "cases": {
+   "價格、規則與選項之各組合": "d285c0e92ecf10d3",
+   "default": "7872292465fe639b",
+   "price=null": "rejected",
+   "stepSize=0": "rejected"
+  }
+ },
+ "parseCond": {
+  "version": 1,
+  "node": "v26.15.1",
+  "cases": {
+   "default": "395427732e4a8482",
+   "parseKeyCond|default": "395427732e4a8482",
+   "sym=<,th='0.5'": "888a29d7700e44c6",
+   "parseKeyCond|sym=<,th='0.5'": "888a29d7700e44c6",
+   "th=-0,opr=or": "feae162bda717283",
+   "parseKeyCond|th=-0,opr=or": "feae162bda717283",
+   "th=null,opr=null": "395427732e4a8482",
+   "parseKeyCond|th=null,opr=null": "395427732e4a8482",
+   "cond=null": "395427732e4a8482",
+   "parseKeyCond|cond=null": "rejected",
+   "sym=null": "rejected",
+   "parseKeyCond|sym=null": "rejected",
+   "th=空字串": "rejected",
+   "parseKeyCond|th=空字串": "rejected",
+   "opr=OR": "rejected",
+   "parseKeyCond|opr=OR": "rejected",
+   "parseMode": "8905c7c7b51ec91e",
+   "parseMode|null": "rejected",
+   "chkMode": "6e0aef97de0a86a5"
+  }
+ },
+ "ott": {
+  "version": 1,
+  "node": "v26.15.1",
+  "cases": {
+   "default": "3d88b50bdcd5a470",
+   "buildOtt|Asia/Taipei": "3d88b50bdcd5a470",
+   "buildOtt|America/New_York": "7373b43c71873474",
+   "buildOtt|UTC": "73464c9379a24628",
+   "buildOtt|null": "rejected"
+  }
+ },
+ "barTime": {
+  "version": 1,
+  "node": "v26.15.1",
+  "cases": {
+   "default": "51e052944f26f14b",
+   "opt=null": "51e052944f26f14b",
+   "intervalSec='86400',span": "54a6ea5bc52c22d2",
+   "intervalSec=null,timeBasis=null": "51e052944f26f14b",
+   "intervalSec=59": "rejected",
+   "timeBasis=span": "rejected",
+   "isBarTime": "e4c87f5085ef7a70",
+   "cmpBarTime,isSameBarTime": "25f9ed5f018be730",
+   "chkTimeRange": "0a4b06a3dc79e607",
+   "sortByBarTime": "7db818acc1f4e40d",
+   "accumByBarTime": "7556f3f91b6656c7",
+   "buildAlignBarTime": "9f7915124e42e414",
+   "chkOhlcTime|遞增": "f5703220b43c25bb",
+   "chkOhlcTime|重複": "rejected",
+   "chkOhlcTime|混用": "rejected",
+   "chkOhlcTime|時間為null": "rejected",
+   "calcBtDays": "f584a18f8a3efd86",
+   "calcDayHoldSpan,calcDayHoldOpen": "e530290a3fd04c15"
+  }
+ },
+ "buildBaseUnitNotional": {
+  "version": 1,
+  "node": "v26.15.1",
+  "cases": {
+   "default": "07d1ccee3298ca84",
+   "buffer,units": "1e4f15e90307ae51",
+   "buffer=null,units=null": "38bdac1cd596de00",
+   "rule=null": "rejected"
+  }
+ }
+}

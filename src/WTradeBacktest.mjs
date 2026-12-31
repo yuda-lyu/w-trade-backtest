@@ -14,6 +14,7 @@ import buildKLinesTpSl from './buildKLinesTpSl.mjs'
 import loadKLinesTpSl from './loadKLinesTpSl.mjs'
 import buildStrategyFastSession from './buildStrategyFastSession.mjs'
 import calcBaseUnitQuantity from './calcBaseUnitQuantity.mjs'
+import outputVersions from './outputVersions.mjs'
 
 
 let r = {
@@ -33,6 +34,7 @@ let r = {
     loadKLinesTpSl,
     buildStrategyFastSession,
     calcBaseUnitQuantity,
+    outputVersions, //各函數之輸出版本(物件, 非函數)
 }
 
 

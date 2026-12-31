@@ -44,3 +44,4 @@
 | 2026-12-30 | 自有套件 | w-trade-backtest(零筆訂單之摘要) | #36 皆未平倉者之 `uEquityFinal` 已改為初始資金,而零筆訂單者仍為空字串(本輪依裁定未改):兩者皆「沒有已平倉之單」而型別不同,讀取端仍須處理空字串.是否一併改為初始資金,另案裁示(處置:已修,晚於 1.1.92;零筆者之年化原亦為極大之負值,與皆未平倉者同一成因,兩者改為同一判準) | `src/calcOrdersSummary.mjs`、`src/calcOrdersSummarySimple.mjs`;`sgud/rule/rulebook.md` R-SUM-02 |
 | 2026-12-30 | 自有套件 | wsemi(`isearr`) | #37 `isearr([{}])`、`isearr([null])`、`isearr([''])` 為 `false`:只有一個空元素之陣列視為無效.使用端常以之判斷「長度大於 0 之陣列」,因而把單一無效元素說成空陣列或默默改用預設.建議於 JSDoc 首句寫明此判準,並指出只判長度者應用 `isarr` 加長度 | 本套件 3 站因此回報錯誤之原因,已改(`sgud/rule/rulebook_input.md` R-COND-01) |
 | 2026-12-30 | 自有套件 | w-trade-backtest(`test/tools/cmpOutputs.mjs`) | #38 工作夾為固定名稱,同時執行兩份時互相刪除對方之檔案.建議夾名加行程編號 | `test/tools/cmpOutputs.mjs` 之 `fdWork` |
+| 2027-01-01 | 自有套件 | (處置)w-trade-backtest(`test/tools/cmpOutputs.mjs`) | #39 承接 #38:已修(晚於 1.1.94).每次以 `mkdtempSync` 自建工作夾並只刪該夾 | `sgud/rule/rulebook.md` R-OPT-01;`test/unit-cmpOutputs.test.mjs` C1 |
